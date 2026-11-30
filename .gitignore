@@ -25,3 +25,6 @@ __pycache__/
 .claude/settings.local.json
 data/
 *.log
+
+# Credenciales de acceso (nunca subir)
+*ACCESO*
