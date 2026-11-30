@@ -1,0 +1,1273 @@
+#!/usr/bin/env python3
+"""forge: lanzador y gestor de Forge, el kit SDD multiagente para Claude Code.
+
+Solo usa la biblioteca estándar de Python (3.11 o superior) y el programa `age`
+para la bóveda. Ejecuta `forge --help` para ver los comandos.
+"""
+import argparse
+import datetime as dt
+import getpass
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+if sys.version_info < (3, 11):
+    sys.exit("forge: necesita Python 3.11 o superior")
+
+import tomllib  # noqa: E402
+
+VERSION = "0.1.0"
+FORGE_HOME = Path(__file__).resolve().parent.parent
+CORE = FORGE_HOME / "core"
+TEMPLATES = FORGE_HOME / "templates"
+CONFIG_DIR = Path(os.environ.get("FORGE_CONFIG_DIR", str(Path.home() / ".config" / "forge")))
+CONFIG_FILE = CONFIG_DIR / "config.toml"
+USER_MODELS = CONFIG_DIR / "models.toml"
+TIPOS = {
+    "desarrollo": "Aplicaciones con código (Spring Boot, Angular, scripts)",
+    "servidor": "Cambios y operación del servidor (Proxmox, contenedores, Home Assistant)",
+    "hardware": "Electrónica y firmware (ESP32, sensores, PCB) con su software",
+    "diseno": "Interfaces y sistemas de diseño",
+    "documentacion": "Documentos, investigación y decisiones sin código",
+}
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+VAR_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+VARS_API = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+VARS_PROVEEDOR = ("CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY")
+
+CONFIG_INICIAL = """# Configuración de usuario de Forge
+perfil_por_defecto = "personal"
+
+[perfiles.personal]
+# Carpeta de configuración de Claude Code de este perfil ("" = la normal, ~/.claude)
+claude_config_dir = ""
+boveda = "{boveda}"
+clave_age = "{clave}"
+# Tu perfil: entorno, preferencias por defecto, destinos y estilos (`forge perfil init`)
+perfil = "~/forge-perfil"
+
+# Perfil separado, por ejemplo para el ordenador del trabajo. Descoméntalo si lo usas:
+# [perfiles.trabajo]
+# claude_config_dir = "~/.claude-trabajo"
+# boveda = "~/forge-vault-trabajo"
+# clave_age = "~/.config/forge/age-key-trabajo.txt"
+"""
+
+
+# ---------------------------------------------------------------- utilidades
+
+def err(msg, code=1):
+    print(f"forge: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def aviso(msg):
+    print(f"aviso: {msg}", file=sys.stderr)
+
+
+def expand(p):
+    return Path(os.path.expandvars(os.path.expanduser(str(p))))
+
+
+def load_toml(path, obligatorio=False):
+    try:
+        with open(path, "rb") as f:
+            return tomllib.load(f)
+    except FileNotFoundError:
+        if obligatorio:
+            err(f"no existe {path}")
+        return {}
+    except tomllib.TOMLDecodeError as e:
+        err(f"{path}: TOML no válido: {e}")
+
+
+def toml_valor(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    return json.dumps(str(v), ensure_ascii=False)
+
+
+def toml_set(path, seccion, clave, valor):
+    """Cambia (o borra con valor=None) `clave` dentro de [seccion] conservando el resto."""
+    path = Path(path)
+    lineas = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    cab = f"[{seccion}]"
+    inicio = next((i for i, l in enumerate(lineas) if l.strip() == cab), None)
+    nueva = None if valor is None else f"{clave} = {toml_valor(valor)}"
+    if inicio is None:
+        if nueva is None:
+            return
+        if lineas and lineas[-1].strip():
+            lineas.append("")
+        lineas += [cab, nueva]
+    else:
+        fin = next((i for i in range(inicio + 1, len(lineas))
+                    if lineas[i].lstrip().startswith("[")), len(lineas))
+        patron = re.compile(rf"^\s*{re.escape(clave)}\s*=")
+        idx = next((i for i in range(inicio + 1, fin) if patron.match(lineas[i])), None)
+        if idx is not None:
+            if nueva is None:
+                del lineas[idx]
+            else:
+                lineas[idx] = nueva
+        elif nueva is not None:
+            lineas.insert(inicio + 1, nueva)
+    path.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+
+
+def parse_front(texto):
+    """Devuelve (lineas_de_cabecera, cuerpo) de un markdown con frontmatter YAML simple."""
+    if not texto.startswith("---\n"):
+        return [], texto
+    fin = texto.find("\n---\n", 4)
+    if fin < 0:
+        return [], texto
+    return texto[4:fin].split("\n"), texto[fin + 5:]
+
+
+def front_get(lineas, clave):
+    for l in lineas:
+        m = re.match(rf"^{re.escape(clave)}:\s*(.*)$", l)
+        if m:
+            return m.group(1).strip().strip('"').strip("'")
+    return None
+
+
+def front_set(lineas, clave, valor):
+    out, hecho = [], False
+    for l in lineas:
+        if re.match(rf"^{re.escape(clave)}:", l):
+            out.append(f"{clave}: {valor}")
+            hecho = True
+        else:
+            out.append(l)
+    if not hecho:
+        out.append(f"{clave}: {valor}")
+    return out
+
+
+def sha(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def hoy():
+    return dt.date.today()
+
+
+def como_fecha(v):
+    if isinstance(v, dt.datetime):
+        return v.date()
+    if isinstance(v, dt.date):
+        return v
+    if isinstance(v, str) and v:
+        try:
+            return dt.date.fromisoformat(v)
+        except ValueError:
+            return None
+    return None
+
+
+# ---------------------------------------------------- configuración y perfil
+
+def load_config(obligatorio=True):
+    cfg = load_toml(CONFIG_FILE)
+    if not cfg and obligatorio:
+        err("falta la configuración de usuario; ejecuta `forge init`")
+    return cfg
+
+
+def perfil(cfg, nombre=None):
+    nombre = nombre or os.environ.get("FORGE_PERFIL") or cfg.get("perfil_por_defecto", "personal")
+    p = cfg.get("perfiles", {}).get(nombre)
+    if p is None:
+        err(f"perfil desconocido: {nombre}. Revísalo en {CONFIG_FILE}")
+    return nombre, p
+
+
+# ---------------------------------------------------------------- proyecto
+
+def find_project(inicio=None):
+    candidatos = [Path(inicio)] if inicio else []
+    if os.environ.get("CLAUDE_PROJECT_DIR"):
+        candidatos.append(Path(os.environ["CLAUDE_PROJECT_DIR"]))
+    candidatos.append(Path.cwd())
+    for c in candidatos:
+        c = c.resolve()
+        for d in [c, *c.parents]:
+            if (d / ".forge" / "forge.toml").is_file():
+                return d
+    return None
+
+
+def require_project():
+    raiz = find_project()
+    if not raiz:
+        err("no estás dentro de un proyecto de Forge (falta .forge/forge.toml). "
+            "Usa `forge new` o `forge adopt`")
+    return raiz, load_toml(raiz / ".forge" / "forge.toml")
+
+
+def manifest_path(raiz):
+    return raiz / ".forge" / "forge.toml"
+
+
+# ------------------------------------------------------------------ bóveda
+
+class Boveda:
+    def __init__(self, prof):
+        self.dir = expand(prof.get("boveda", "~/forge-vault"))
+        self.clave = expand(prof.get("clave_age", "~/.config/forge/age-key.txt"))
+        self.catalogo_path = self.dir / "catalogo.toml"
+        self.secretos = self.dir / "secretos"
+        self.destinatarios = self.dir / "destinatarios.txt"
+
+    def catalogo(self):
+        cat = load_toml(self.catalogo_path)
+        return {k: v for k, v in cat.items() if isinstance(v, dict)}
+
+    def fichero(self, sid):
+        return self.secretos / f"{sid}.age"
+
+    def descifrar(self, sid):
+        necesita("age")
+        f = self.fichero(sid)
+        if not f.exists():
+            err(f"el secreto '{sid}' no tiene valor todavía; añádelo con `forge secrets add {sid}`")
+        r = subprocess.run(["age", "-d", "-i", str(self.clave), str(f)], capture_output=True)
+        if r.returncode:
+            err(f"no se pudo descifrar '{sid}': {r.stderr.decode().strip()}")
+        return r.stdout.decode().rstrip("\n")
+
+    def cifrar(self, sid, valor, extra=()):
+        necesita("age")
+        if not self.destinatarios.exists():
+            err("la bóveda no está inicializada; ejecuta `forge secrets init`")
+        self.secretos.mkdir(parents=True, exist_ok=True)
+        args = ["age", "-R", str(self.destinatarios)]
+        for r in extra:
+            args += ["-r", r]
+        tmp = self.fichero(sid).with_suffix(".age.tmp")
+        args += ["-o", str(tmp)]
+        r = subprocess.run(args, input=valor.encode(), capture_output=True)
+        if r.returncode:
+            tmp.unlink(missing_ok=True)
+            err(f"no se pudo cifrar '{sid}': {r.stderr.decode().strip()}")
+        tmp.replace(self.fichero(sid))
+
+
+def necesita(programa):
+    if not shutil.which(programa):
+        consejo = {"age": "sudo apt install age", "claude": "instala Claude Code y haz /login",
+                   "git": "sudo apt install git"}.get(programa, "")
+        err(f"no encuentro `{programa}`" + (f" ({consejo})" if consejo else ""))
+
+
+PREFS_KIT = {
+    "destino": "local", "estilo": "principal", "datos": "sqlite",
+    "acceso": "sin-usuarios", "red": "solo-local", "idioma": "es", "licencia": "privada",
+}
+
+
+def ruta_perfil(prof):
+    return expand(prof.get("perfil", "~/forge-perfil"))
+
+
+def perfil_del_proyecto(proyecto):
+    """(ruta del perfil o None, preferencias.toml del perfil) para el perfil del proyecto."""
+    cfg = load_config(obligatorio=False)
+    if not cfg:
+        return None, {}
+    nombre = proyecto.get("proyecto", {}).get("perfil") or cfg.get("perfil_por_defecto", "personal")
+    prof = cfg.get("perfiles", {}).get(nombre)
+    if prof is None:
+        return None, {}
+    ruta = ruta_perfil(prof)
+    return ruta, load_toml(ruta / "preferencias.toml")
+
+
+def preferencias_efectivas(proyecto):
+    ruta, prefs = perfil_del_proyecto(proyecto)
+    base = prefs.get("por_defecto", {})
+    proy = proyecto.get("preferencias", {})
+    efect = {}
+    for k in list(PREFS_KIT) + [k for k in list(base) + list(proy) if k not in PREFS_KIT]:
+        if k in efect:
+            continue
+        if k in proy:
+            efect[k] = (proy[k], "proyecto")
+        elif k in base:
+            efect[k] = (base[k], "perfil")
+        else:
+            efect[k] = (PREFS_KIT[k], "kit")
+    return ruta, prefs, efect
+
+
+def estado_md(path):
+    try:
+        for l in Path(path).read_text(encoding="utf-8").splitlines():
+            m = re.match(r"^\*\*Estado:\*\*\s*(.+)$", l.strip())
+            if m:
+                return m.group(1).strip()
+    except OSError:
+        pass
+    return "sin estado"
+
+
+def copiar_estilo(raiz, ruta, nombre, forzar=False):
+    """Copia el estilo del perfil a design/ del proyecto. Devuelve el origen usado."""
+    destino = raiz / "design"
+    destino.mkdir(parents=True, exist_ok=True)
+    origen = ruta / "estilos" / nombre if ruta else None
+    if origen and (origen / "tokens.css").is_file():
+        for f in ("DESIGN.md", "REFERENCIAS.md", "tokens.css", "tokens.json"):
+            src = origen / f
+            if not src.is_file():
+                continue
+            dst = destino / f
+            if dst.exists() and not forzar:
+                continue
+            if dst.exists() and dst.read_bytes() != src.read_bytes():
+                shutil.copy2(dst, dst.with_name(dst.name + ".anterior"))
+            shutil.copy2(src, dst)
+        return f"perfil/estilos/{nombre}"
+    if origen:
+        aviso(f"el estilo '{nombre}' no existe en tu perfil o no tiene tokens.css; uso el provisional del kit")
+    for f in ("DESIGN.md", "tokens.css"):
+        if not (destino / f).exists():
+            shutil.copy2(CORE / "defaults" / f, destino / f)
+    return "kit (provisional)"
+
+
+def contexto_efectivo(raiz, proyecto):
+    ruta, prefs, efect = preferencias_efectivas(proyecto)
+    L = ["# Contexto efectivo de este proyecto",
+         "",
+         "Generado por `forge sync`. No lo edites: cambia tu perfil o `[preferencias]` en `.forge/forge.toml`.",
+         "",
+         "## Escalera de decisión",
+         "",
+         "1. Lo que diga el usuario en la conversación o la spec aprobada.",
+         "2. Lo que diga `[preferencias]` de `.forge/forge.toml` (este proyecto).",
+         "3. El perfil del usuario (abajo).",
+         "4. Si no hay nada y es barato de cambiar: el valor por defecto \"local primero\", anotado como supuesto en la spec.",
+         "5. Si es caro de cambiar (ver \"Preguntar siempre\"): preguntar al usuario antes de seguir.",
+         "",
+         "## Valores que se aplican",
+         "",
+         "| Tema | Valor | Origen |",
+         "| --- | --- | --- |"]
+    for k, (v, o) in efect.items():
+        L.append(f"| {k} | {v} | {o} |")
+    decide = prefs.get("decide_arquitecto", {}).get("temas", ["lenguaje", "framework", "librerías", "estructura del código"])
+    preguntar = prefs.get("preguntar_siempre", {}).get("temas", [
+        "exponer algo a internet", "guardar datos personales de otras personas",
+        "cambios en el servidor o servicios del usuario", "servicios de pago o con coste",
+        "borrar o migrar datos existentes"])
+    L += ["", "## Lo decide el arquitecto", "", *[f"- {x}" for x in decide],
+          "", "## Preguntar siempre antes de", "", *[f"- {x}" for x in preguntar], ""]
+    destino = efect["destino"][0]
+    L.append(f"## Destino: {destino}")
+    L.append("")
+    fdest = ruta / "destinos" / f"{destino}.md" if ruta else None
+    if fdest and fdest.is_file():
+        L.append(re.sub(r"^# .*\n+", "", fdest.read_text(encoding="utf-8").strip(), count=1))
+    elif destino == "local":
+        L.append(re.sub(r"^# .*\n+", "", (FORGE_HOME / "perfil-plantilla" / "destinos" / "local.md").read_text(encoding="utf-8").strip(), count=1))
+    else:
+        L.append(f"El destino '{destino}' no está descrito en el perfil. Antes de planificar el despliegue, pregunta al usuario cómo es (y propón añadirlo con /forge-perfil).")
+    estilo = efect["estilo"][0]
+    L += ["", f"## Estilo: {estilo}", "",
+          "Los tokens del proyecto están en `design/tokens.css` y `design/tokens.json`, y los principios en `design/DESIGN.md`. "
+          "Si el proyecto necesita otro estilo, mete referencias en `design/referencias/` y usa `/forge-estilo <nombre> proyecto`.", ""]
+    L.append("## Entorno del usuario")
+    L.append("")
+    fent = ruta / "entorno.md" if ruta else None
+    if fent and fent.is_file():
+        texto = fent.read_text(encoding="utf-8").strip()
+        L.append(re.sub(r"^# .*\n+", "", texto, count=1))
+    else:
+        L.append("No hay perfil configurado. Asume lo mínimo (solo este ordenador) y pregunta antes de usar cualquier servidor o servicio.")
+    return "\n".join(L) + "\n"
+
+
+def variable_de(sid, entrada):
+    return entrada.get("variable") or sid.upper().replace("-", "_")
+
+
+def autorizar(sid, entrada, proyecto):
+    """Comprueba que el proyecto puede usar el secreto. Sale con error si no."""
+    p = proyecto.get("proyecto", {})
+    permitidos = proyecto.get("secretos", {}).get("permitidos", [])
+    if sid not in permitidos:
+        err(f"el proyecto no tiene permitido el secreto '{sid}'. "
+            "Añádelo a [secretos] permitidos en .forge/forge.toml si procede")
+    usable = entrada.get("usable_en", [])
+    if usable and p.get("tipo") not in usable:
+        err(f"el secreto '{sid}' no es usable en proyectos de tipo '{p.get('tipo')}'")
+    if int(entrada.get("nivel_max", 0)) > int(p.get("nivel_max", 0)):
+        err(f"el secreto '{sid}' permite nivel {entrada.get('nivel_max')} y el proyecto "
+            f"solo admite nivel {p.get('nivel_max', 0)}")
+    cad = como_fecha(entrada.get("caduca"))
+    if cad and cad < hoy():
+        err(f"el secreto '{sid}' caducó el {cad}; renuévalo y actualiza el catálogo")
+
+
+# ------------------------------------------------------------------ modelos
+
+def mapa_modelos(herramienta="claude"):
+    core = load_toml(CORE / "models.toml")
+    usuario = load_toml(USER_MODELS)
+    niveles = core.get("niveles", {})
+    mapa = dict(core.get("herramientas", {}).get(herramienta, {}))
+    mapa.update(usuario.get("herramientas", {}).get(herramienta, {}))
+    return niveles, mapa
+
+
+def fuentes_agentes(raiz):
+    """Agentes del kit más los propios del proyecto (.forge/agents), que mandan."""
+    fuentes = {p.stem: p for p in sorted((CORE / "agents").glob("*.md"))}
+    propios = set()
+    if raiz and (raiz / ".forge" / "agents").is_dir():
+        for p in sorted((raiz / ".forge" / "agents").glob("*.md")):
+            fuentes[p.stem] = p
+            propios.add(p.stem)
+    return fuentes, propios
+
+
+def agentes_activos(raiz, proyecto):
+    fuentes, propios = fuentes_agentes(raiz)
+    activos = proyecto.get("agentes", {}).get("activos")
+    nombres = list(fuentes) if activos is None else [a for a in activos if a in fuentes]
+    for a in (activos or []):
+        if a not in fuentes:
+            aviso(f"agente desconocido en [agentes] activos: {a}")
+    for a in sorted(propios):
+        if a not in nombres:
+            nombres.append(a)
+    return [(n, fuentes[n], n in propios) for n in nombres]
+
+
+def resolver_modelo(nombre, nivel_agente, proyecto, niveles, mapa):
+    override = proyecto.get("modelos", {}).get(nombre)
+    valor = override or nivel_agente or "general"
+    origen = "proyecto" if override else "nivel"
+    if valor in niveles:
+        modelo = mapa.get(valor)
+        if not modelo:
+            err(f"el nivel '{valor}' no tiene modelo asignado para claude en models.toml")
+        return valor, modelo, origen
+    return "(fijo)", valor, origen
+
+
+# ------------------------------------------------------------------- sync
+
+def escribir_generado(raiz, registro, rel, contenido, nuevos):
+    destino = raiz / rel
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    previo = registro.get(rel)
+    if destino.exists() and previo and sha(destino) != previo:
+        copia = destino.with_name(destino.name + ".editado-a-mano")
+        shutil.copy2(destino, copia)
+        aviso(f"{rel} se había editado a mano; copia guardada en {copia.relative_to(raiz)}")
+    elif destino.exists() and not previo and rel in (".claude/settings.json", ".mcp.json"):
+        copia = destino.with_name(destino.name + ".antes-de-forge")
+        shutil.copy2(destino, copia)
+        aviso(f"{rel} ya existía; copia guardada en {copia.relative_to(raiz)}")
+    destino.write_text(contenido, encoding="utf-8")
+    nuevos[rel] = sha(destino)
+
+
+def construir_mcp(proyecto):
+    catalogo = load_toml(CORE / "mcp.toml")
+    elegidos = proyecto.get("mcp", {}).get("servidores", [])
+    servidores, exp_proceso = {}, {}
+    for nombre in elegidos:
+        s = catalogo.get(nombre)
+        if not s:
+            aviso(f"servidor MCP desconocido: {nombre} (ver core/mcp.toml)")
+            continue
+        if s.get("pendiente"):
+            aviso(f"servidor MCP '{nombre}' pendiente de evaluar; no se configura")
+            continue
+        secretos = s.get("secretos", {})
+        exposicion = s.get("exposicion", "mcp")
+        if s.get("tipo") == "http":
+            entrada = {"type": "http", "url": s["url"]}
+            if s.get("cabeceras"):
+                entrada["headers"] = dict(s["cabeceras"])
+            if secretos:
+                exp_proceso.update(secretos)
+        else:
+            comando, args = s["comando"], list(s.get("args", []))
+            if secretos and exposicion == "mcp":
+                envs = []
+                for var, sid in secretos.items():
+                    envs += ["--env", f"{var}={sid}"]
+                entrada = {"command": "forge", "args": ["exec", *envs, "--", comando, *args]}
+            else:
+                entrada = {"command": comando, "args": args}
+                if secretos:
+                    exp_proceso.update(secretos)
+        servidores[nombre] = entrada
+    return {"mcpServers": servidores}, exp_proceso
+
+
+def copiar_arbol(origen, destino):
+    if destino.exists():
+        shutil.rmtree(destino)
+    shutil.copytree(origen, destino)
+
+
+def sync(raiz, silencioso=False):
+    proyecto = load_toml(manifest_path(raiz), obligatorio=True)
+    reg_path = raiz / ".forge" / "generados.json"
+    registro = json.loads(reg_path.read_text()) if reg_path.exists() else {}
+    nuevos = {}
+    niveles, mapa = mapa_modelos()
+
+    # Agentes con su modelo
+    activos = agentes_activos(raiz, proyecto)
+    nombres_activos = set()
+    for nombre, fuente, _ in activos:
+        cab, cuerpo = parse_front(fuente.read_text(encoding="utf-8"))
+        _, modelo, _ = resolver_modelo(nombre, front_get(cab, "nivel"), proyecto, niveles, mapa)
+        cab = front_set(cab, "model", modelo)
+        cab = front_set(cab, "generado", "forge")
+        texto = "---\n" + "\n".join(cab) + "\n---\n" + cuerpo
+        escribir_generado(raiz, registro, f".claude/agents/{nombre}.md", texto, nuevos)
+        nombres_activos.add(nombre)
+    for rel in list(registro):
+        if rel.startswith(".claude/agents/") and Path(rel).stem not in nombres_activos:
+            (raiz / rel).unlink(missing_ok=True)
+
+    # Skills, hooks, guías de prácticas y exámenes (siempre los del kit)
+    for skill in sorted((CORE / "skills").iterdir()):
+        if skill.is_dir():
+            copiar_arbol(skill, raiz / ".claude" / "skills" / skill.name)
+    (raiz / ".claude" / "hooks").mkdir(parents=True, exist_ok=True)
+    for hook in (CORE / "hooks").glob("*.py"):
+        shutil.copy2(hook, raiz / ".claude" / "hooks" / hook.name)
+    copiar_arbol(CORE / "practicas", raiz / ".forge" / "practicas")
+    for parte in ("casos", "soluciones"):
+        copiar_arbol(CORE / "evals" / parte, raiz / ".forge" / "evals" / parte)
+    (raiz / ".forge" / "evals" / "resultados").mkdir(parents=True, exist_ok=True)
+
+    # Ajustes y MCP
+    ajustes = (CORE / "settings.base.json").read_text(encoding="utf-8")
+    ruta_p, _ = perfil_del_proyecto(proyecto)
+    if ruta_p and ruta_p.is_dir():
+        # El perfil queda accesible para /forge-perfil y /forge-estilo sin abrir todo el disco
+        datos = json.loads(ajustes)
+        datos.setdefault("permissions", {})["additionalDirectories"] = [str(ruta_p)]
+        ajustes = json.dumps(datos, indent=2, ensure_ascii=False) + "\n"
+    escribir_generado(raiz, registro, ".claude/settings.json", ajustes, nuevos)
+    mcp, _ = construir_mcp(proyecto)
+    escribir_generado(raiz, registro, ".mcp.json",
+                      json.dumps(mcp, indent=2, ensure_ascii=False) + "\n", nuevos)
+
+    if proyecto.get("proyecto", {}).get("tipo") in ("desarrollo", "diseno") and not (raiz / "design" / "tokens.css").exists():
+        ruta, _, efect = preferencias_efectivas(proyecto)
+        origen = copiar_estilo(raiz, ruta, efect["estilo"][0])
+        (raiz / "design" / "referencias").mkdir(parents=True, exist_ok=True)
+        if not silencioso:
+            print(f"design/ no tenía estilo: copiado desde {origen}")
+    (raiz / ".forge" / "perfil-efectivo.md").write_text(contexto_efectivo(raiz, proyecto), encoding="utf-8")
+    reg_path.write_text(json.dumps(nuevos, indent=2) + "\n")
+    if not silencioso:
+        print(f"Sincronizado: {len(nombres_activos)} agentes, "
+              f"{len(mcp['mcpServers'])} servidores MCP, skills, hooks y guías.")
+
+
+# ---------------------------------------------------------------- comandos
+
+def cmd_init(a):
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    if CONFIG_FILE.exists():
+        print(f"Ya existe {CONFIG_FILE}; no lo toco.")
+    else:
+        boveda = a.boveda or ("~/forge-vault" if a.si else
+                              input("Carpeta de la bóveda [~/forge-vault]: ").strip() or "~/forge-vault")
+        CONFIG_FILE.write_text(CONFIG_INICIAL.format(
+            boveda=boveda, clave=str(CONFIG_DIR / "age-key.txt").replace(str(Path.home()), "~")),
+            encoding="utf-8")
+        print(f"Creado {CONFIG_FILE}")
+    print("Siguiente paso: `forge secrets init` para preparar la bóveda, y `forge doctor`.")
+
+
+def cmd_tipos(a):
+    for t, d in TIPOS.items():
+        print(f"{t:14} {d}")
+
+
+def crear_base_proyecto(destino, tipo, nombre, existente=False, prefs_iniciales=None):
+    t = TEMPLATES / tipo
+    (destino / ".forge").mkdir(parents=True, exist_ok=True)
+    manifest = (t / "forge.toml").read_text(encoding="utf-8").replace("{{nombre}}", nombre)
+    manifest_path(destino).write_text(manifest, encoding="utf-8")
+    for clave, valor in (prefs_iniciales or {}).items():
+        if valor:
+            toml_set(manifest_path(destino), "preferencias", clave, valor)
+    reglas = (CORE / "AGENTS.md").read_text(encoding="utf-8") + (t / "AGENTS.tipo.md").read_text(encoding="utf-8")
+    if (destino / "AGENTS.md").exists():
+        (destino / "AGENTS.forge.md").write_text(reglas, encoding="utf-8")
+        aviso("ya había AGENTS.md: las reglas de Forge están en AGENTS.forge.md; "
+              "intégralas o añade `@AGENTS.forge.md` a tu CLAUDE.md")
+    else:
+        (destino / "AGENTS.md").write_text(reglas, encoding="utf-8")
+    claude_md = (CORE / "CLAUDE.md").read_text(encoding="utf-8")
+    if (destino / "CLAUDE.md").exists():
+        (destino / "CLAUDE.forge.md").write_text(claude_md, encoding="utf-8")
+        aviso("ya había CLAUDE.md: añade la línea `@CLAUDE.forge.md` al principio del tuyo")
+    else:
+        (destino / "CLAUDE.md").write_text(claude_md, encoding="utf-8")
+    for d in ("specs", "docs/adr", "retro", ".forge/logs"):
+        (destino / d).mkdir(parents=True, exist_ok=True)
+    if tipo in ("desarrollo", "diseno"):
+        proyecto = load_toml(manifest_path(destino))
+        ruta, _, efect = preferencias_efectivas(proyecto)
+        origen = copiar_estilo(destino, ruta, efect["estilo"][0])
+        (destino / "design" / "referencias").mkdir(exist_ok=True)
+        print(f"Estilo: {efect['estilo'][0]} (desde {origen})")
+        if not (destino / "PRODUCT.md").exists():
+            shutil.copy2(CORE / "defaults" / "PRODUCT.md", destino / "PRODUCT.md")
+    gi = destino / ".gitignore"
+    lineas = gi.read_text(encoding="utf-8").splitlines() if gi.exists() else []
+    for l in (".forge/logs/", ".claude/settings.local.json", ".env", ".env.*", "*.editado-a-mano"):
+        if l not in lineas:
+            lineas.append(l)
+    gi.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+
+
+def cmd_new(a):
+    if a.tipo not in TIPOS:
+        err(f"tipo desconocido: {a.tipo}. Tipos: {', '.join(TIPOS)}")
+    if not ID_RE.match(a.nombre):
+        err("el nombre va en minúsculas, con números y guiones (p. ej. lista-compra)")
+    destino = Path(a.dir).expanduser() if a.dir else Path.cwd() / a.nombre
+    if destino.exists() and any(destino.iterdir()):
+        err(f"{destino} ya existe y no está vacío; para un repo existente usa `forge adopt`")
+    destino.mkdir(parents=True, exist_ok=True)
+    crear_base_proyecto(destino, a.tipo, a.nombre,
+                        prefs_iniciales={"destino": a.destino, "estilo": a.estilo})
+    sync(destino)
+    if shutil.which("git") and not (destino / ".git").exists():
+        subprocess.run(["git", "init", "-q", str(destino)], check=False)
+    print(f"Proyecto '{a.nombre}' ({a.tipo}) creado en {destino}")
+    ruta, _ = perfil_del_proyecto(load_toml(manifest_path(destino)))
+    if not ruta or not (ruta / "preferencias.toml").exists():
+        aviso("no tienes perfil: se usan los valores del kit. Ejecuta `forge perfil init` y /forge-perfil")
+    print(f"Siguiente: cd {destino} && forge run   y dentro:  /spec <lo que quieres>  (primero te preguntará el arranque)")
+
+
+def cmd_adopt(a):
+    if a.tipo not in TIPOS:
+        err(f"tipo desconocido: {a.tipo}. Tipos: {', '.join(TIPOS)}")
+    destino = Path.cwd()
+    if manifest_path(destino).exists():
+        err("este directorio ya es un proyecto de Forge")
+    nombre = a.nombre or re.sub(r"[^a-z0-9-]+", "-", destino.name.lower()).strip("-") or "proyecto"
+    crear_base_proyecto(destino, a.tipo, nombre, existente=True,
+                        prefs_iniciales={"destino": a.destino, "estilo": a.estilo})
+    sync(destino)
+    print(f"Forge añadido a {destino} como proyecto de tipo {a.tipo}.")
+
+
+def cmd_sync(a):
+    if a.herramienta != "claude":
+        err(f"todavía no hay adaptador para '{a.herramienta}'. Ver docs/modelos.md")
+    raiz, _ = require_project()
+    sync(raiz)
+
+
+def cmd_run(a, extra):
+    for var in VARS_API:
+        if os.environ.get(var) and not a.permitir_api:
+            err(f"{var} está definida. Claude Code la usaría en lugar de tu suscripción y "
+                f"cobraría por tokens. Quítala con `unset {var}` (y de tu ~/.bashrc), "
+                "o usa --permitir-api si de verdad quieres la API.")
+    for var in VARS_PROVEEDOR:
+        if os.environ.get(var) and not a.permitir_api:
+            err(f"{var} está definida: Claude Code usaría ese proveedor en vez de tu suscripción.")
+    necesita("claude")
+    cfg = load_config()
+    raiz = find_project()
+    proyecto = load_toml(manifest_path(raiz)) if raiz else {}
+    pnombre, prof = perfil(cfg, a.perfil or proyecto.get("proyecto", {}).get("perfil"))
+    env = dict(os.environ)
+    ccd = prof.get("claude_config_dir")
+    if ccd:
+        env["CLAUDE_CONFIG_DIR"] = str(expand(ccd))
+    expuestos = []
+    if raiz:
+        if not a.sin_sync:
+            sync(raiz, silencioso=True)
+        _, exp_proceso = construir_mcp(proyecto)
+        if exp_proceso:
+            b = Boveda(prof)
+            cat = b.catalogo()
+            for var, sid in exp_proceso.items():
+                entrada = cat.get(sid)
+                if not entrada:
+                    aviso(f"el MCP necesita '{sid}' y no está en el catálogo; ese servidor fallará")
+                    continue
+                autorizar(sid, entrada, proyecto)
+                env[var] = b.descifrar(sid)
+                expuestos.append(sid)
+    p = proyecto.get("proyecto", {})
+    print("─" * 60)
+    print(f" Forge {VERSION} · perfil {pnombre} · suscripción de Claude (sin API)")
+    if raiz:
+        print(f" Proyecto {p.get('nombre')} · tipo {p.get('tipo')} · nivel máximo {p.get('nivel_max', 0)}")
+        print(f" MCP: {', '.join(proyecto.get('mcp', {}).get('servidores', [])) or 'ninguno'}")
+    else:
+        print(" Fuera de un proyecto de Forge: sesión normal de Claude Code")
+    print(f" Modelo principal: {a.model or 'el de /model'}")
+    if expuestos:
+        print(f" Secretos en el proceso (protegidos por hooks): {', '.join(expuestos)}")
+    print("─" * 60)
+    args = ["claude"] + (["--model", a.model] if a.model else []) + extra
+    os.execvpe("claude", args, env)
+
+
+def cmd_exec(a):
+    raiz = find_project()
+    if not raiz:
+        err("forge exec solo funciona dentro de un proyecto de Forge")
+    proyecto = load_toml(manifest_path(raiz))
+    cfg = load_config()
+    _, prof = perfil(cfg, proyecto.get("proyecto", {}).get("perfil"))
+    b = Boveda(prof)
+    cat = b.catalogo()
+    env = dict(os.environ)
+    for par in a.env or []:
+        var, _, sid = par.partition("=")
+        if not VAR_RE.match(var) or not ID_RE.match(sid):
+            err(f"formato no válido en --env: {par} (usa VARIABLE=id-secreto)")
+        entrada = cat.get(sid)
+        if not entrada:
+            err(f"'{sid}' no está en el catálogo de la bóveda")
+        autorizar(sid, entrada, proyecto)
+        env[var] = b.descifrar(sid)
+    cmd = list(a.orden)
+    if cmd and cmd[0] == "--":
+        cmd = cmd[1:]
+    if not cmd:
+        err("falta el comando a ejecutar después de --")
+    os.execvpe(cmd[0], cmd, env)
+
+
+# -- forge model
+
+def cmd_model(a):
+    if a.accion == "nivel":
+        niveles, _ = mapa_modelos()
+        if a.objetivo not in niveles:
+            err(f"nivel desconocido: {a.objetivo}. Niveles: {', '.join(niveles)}")
+        if not a.valor:
+            err("indica el modelo: forge model nivel <nivel> <modelo>")
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        toml_set(USER_MODELS, "herramientas.claude", a.objetivo, a.valor)
+        print(f"Nivel '{a.objetivo}' → {a.valor} en todos tus proyectos. "
+              "Ejecuta `forge sync` en cada proyecto para aplicarlo.")
+        return
+    raiz, proyecto = require_project()
+    niveles, mapa = mapa_modelos()
+    if a.accion == "list":
+        filas = []
+        for nombre, fuente, propio in agentes_activos(raiz, proyecto):
+            cab, _ = parse_front(fuente.read_text(encoding="utf-8"))
+            nivel, modelo, origen = resolver_modelo(nombre, front_get(cab, "nivel"), proyecto, niveles, mapa)
+            filas.append((nombre, nivel, modelo, origen + (" · propio" if propio else "")))
+        if a.plano:
+            print("Niveles: " + ", ".join(f"{n} = {mapa.get(n)}" for n in niveles))
+            print("\n| Agente | Nivel | Modelo | Origen |\n| --- | --- | --- | --- |")
+            for f in filas:
+                print(f"| {f[0]} | {f[1]} | {f[2]} | {f[3]} |")
+        else:
+            print("Niveles: " + ", ".join(f"{n} → {mapa.get(n)}" for n in niveles))
+            print()
+            print(f"{'AGENTE':22} {'NIVEL':14} {'MODELO':18} ORIGEN")
+            for f in filas:
+                print(f"{f[0]:22} {f[1]:14} {f[2]:18} {f[3]}")
+        return
+    fuentes, _ = fuentes_agentes(raiz)
+    if a.objetivo not in fuentes:
+        err(f"agente desconocido: {a.objetivo}")
+    if a.accion == "set":
+        if not a.valor:
+            err("indica nivel o modelo: forge model set <agente> <nivel|modelo>")
+        toml_set(manifest_path(raiz), "modelos", a.objetivo, a.valor)
+        print(f"{a.objetivo} → {a.valor} en este proyecto.")
+    elif a.accion == "reset":
+        toml_set(manifest_path(raiz), "modelos", a.objetivo, None)
+        print(f"{a.objetivo} vuelve a su nivel por defecto.")
+    sync(raiz, silencioso=True)
+    print("Agentes regenerados. Se aplica en sesiones nuevas de Claude Code.")
+
+
+# -- forge agent
+
+def cmd_agent(a):
+    raiz, _ = require_project()
+    if not ID_RE.match(a.nombre):
+        err("el nombre del agente va en minúsculas con guiones")
+    niveles, _ = mapa_modelos()
+    if a.nivel not in niveles:
+        err(f"nivel desconocido: {a.nivel}. Niveles: {', '.join(niveles)}")
+    destino = raiz / ".forge" / "agents" / f"{a.nombre}.md"
+    if destino.exists():
+        err(f"ya existe {destino.relative_to(raiz)}")
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    texto = (CORE / "agent-plantilla.md").read_text(encoding="utf-8")
+    destino.write_text(texto.replace("{{nombre}}", a.nombre).replace("{{nivel}}", a.nivel), encoding="utf-8")
+    sync(raiz, silencioso=True)
+    print(f"Agente creado en {destino.relative_to(raiz)}. Edítalo y ejecuta `forge sync`.")
+
+
+# -- forge secrets
+
+def cmd_secrets(a):
+    cfg = load_config()
+    raiz = find_project()
+    proyecto = load_toml(manifest_path(raiz)) if raiz else {}
+    _, prof = perfil(cfg, a.perfil or proyecto.get("proyecto", {}).get("perfil"))
+    b = Boveda(prof)
+    accion = a.accion
+
+    if accion == "init":
+        necesita("age")
+        necesita("age-keygen")
+        if not b.clave.exists():
+            b.clave.parent.mkdir(parents=True, exist_ok=True)
+            os.chmod(b.clave.parent, 0o700)
+            r = subprocess.run(["age-keygen", "-o", str(b.clave)], capture_output=True)
+            if r.returncode:
+                err(r.stderr.decode().strip())
+            os.chmod(b.clave, 0o600)
+            print(f"Clave age creada en {b.clave}")
+            print("IMPORTANTE: haz una copia de esta clave fuera del ordenador (papel, USB cifrado, "
+                  "gestor de contraseñas). Si la pierdes, pierdes los secretos.")
+        publica = subprocess.run(["age-keygen", "-y", str(b.clave)], capture_output=True, text=True)
+        if publica.returncode:
+            err(publica.stderr.strip())
+        publica = publica.stdout.strip()
+        b.secretos.mkdir(parents=True, exist_ok=True)
+        if not b.catalogo_path.exists():
+            shutil.copy2(FORGE_HOME / "vault" / "catalogo.example.toml", b.catalogo_path)
+            print(f"Catálogo de ejemplo copiado en {b.catalogo_path}: edítalo con tus servicios.")
+        actuales = b.destinatarios.read_text().split() if b.destinatarios.exists() else []
+        if publica not in actuales:
+            with open(b.destinatarios, "a") as f:
+                f.write(publica + "\n")
+        print(f"Bóveda lista en {b.dir}. Tu clave pública: {publica}")
+        return
+
+    cat = b.catalogo()
+    if accion == "list":
+        if not cat:
+            print(f"Catálogo vacío o inexistente: {b.catalogo_path}")
+            return
+        print(f"{'ID':22} {'SERVICIO':26} {'NIVEL':5} {'VALOR':6} {'CADUCA':12} USABLE EN")
+        for sid, e in cat.items():
+            cad = como_fecha(e.get("caduca"))
+            estado = "-" if not cad else (f"{cad} ✗" if cad < hoy() else
+                                          f"{cad} !" if (cad - hoy()).days <= 30 else str(cad))
+            print(f"{sid:22} {str(e.get('servicio', ''))[:26]:26} {e.get('nivel_max', 0)!s:5} "
+                  f"{'sí' if b.fichero(sid).exists() else 'no':6} {estado:12} "
+                  f"{', '.join(e.get('usable_en', [])) or 'todos'}")
+        huerfanos = [p.stem for p in b.secretos.glob("*.age") if p.stem not in cat]
+        if huerfanos:
+            aviso(f"secretos sin entrada en el catálogo: {', '.join(huerfanos)}")
+        return
+
+    if accion in ("add", "rm", "rekey") and not a.id:
+        err(f"indica el id: forge secrets {accion} <id>")
+
+    if accion == "add":
+        if not ID_RE.match(a.id):
+            err("el id va en minúsculas con guiones")
+        entrada = cat.get(a.id)
+        if not entrada:
+            err(f"'{a.id}' no está en {b.catalogo_path}. Declara primero la entrada en el catálogo.")
+        if entrada.get("como_crearlo"):
+            print(f"Cómo obtenerlo: {entrada['como_crearlo']}")
+        if a.desde_stdin or not sys.stdin.isatty():
+            valor = sys.stdin.read().rstrip("\n")
+        else:
+            valor = getpass.getpass(f"Valor de {a.id} (no se muestra): ")
+            if getpass.getpass("Repítelo: ") != valor:
+                err("no coinciden; no se ha guardado nada")
+        if not valor:
+            err("valor vacío; no se ha guardado nada")
+        b.cifrar(a.id, valor, entrada.get("compartir_con", []))
+        print(f"Guardado cifrado en {b.fichero(a.id)}")
+        return
+
+    if accion == "rm":
+        f = b.fichero(a.id)
+        if not f.exists():
+            err(f"'{a.id}' no tiene valor guardado")
+        if not a.si and input(f"¿Borrar el valor de {a.id}? [s/N] ").strip().lower() != "s":
+            print("Cancelado.")
+            return
+        f.unlink()
+        print(f"Valor de {a.id} borrado. La entrada del catálogo se mantiene.")
+        return
+
+    if accion == "rekey":
+        ids = [a.id] if a.id != "todos" else [p.stem for p in b.secretos.glob("*.age")]
+        for sid in ids:
+            valor = b.descifrar(sid)
+            b.cifrar(sid, valor, cat.get(sid, {}).get("compartir_con", []))
+            print(f"Recifrado {sid}")
+        return
+
+    if accion == "check":
+        ids = [a.id] if a.id else list(cat)
+        fallos = 0
+        for sid in ids:
+            e = cat.get(sid)
+            if not e:
+                print(f"✗ {sid}: no está en el catálogo")
+                fallos += 1
+                continue
+            if not b.fichero(sid).exists():
+                print(f"- {sid}: sin valor")
+                continue
+            if not e.get("prueba"):
+                print(f"- {sid}: sin comando de prueba")
+                continue
+            env = dict(os.environ)
+            env[variable_de(sid, e)] = b.descifrar(sid)
+            try:
+                r = subprocess.run(["bash", "-c", e["prueba"]], env=env, timeout=20,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                ok = r.returncode == 0
+            except subprocess.TimeoutExpired:
+                ok = False
+            print(f"{'✓' if ok else '✗'} {sid}")
+            fallos += 0 if ok else 1
+        sys.exit(1 if fallos else 0)
+
+
+# -- forge perfil
+
+def cmd_perfil(a):
+    cfg = load_config()
+    pnombre, prof = perfil(cfg, a.perfil)
+    if a.accion == "ruta":
+        print(ruta_perfil(prof))
+        return
+    if a.accion == "init":
+        if a.ruta:
+            toml_set(CONFIG_FILE, f"perfiles.{pnombre}", "perfil", a.ruta)
+            prof["perfil"] = a.ruta
+        elif "perfil" not in prof:
+            toml_set(CONFIG_FILE, f"perfiles.{pnombre}", "perfil", "~/forge-perfil")
+        ruta = ruta_perfil(prof)
+        plantilla = FORGE_HOME / "perfil-plantilla"
+        creados = 0
+        for src in sorted(plantilla.rglob("*")):
+            dst = ruta / src.relative_to(plantilla)
+            if src.is_dir():
+                dst.mkdir(parents=True, exist_ok=True)
+            elif not dst.exists():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+                creados += 1
+        print(f"Perfil en {ruta} ({creados} archivos nuevos; lo que ya había se respeta)")
+        base = expand(prof.get("claude_config_dir") or "~/.claude") / "skills"
+        base.mkdir(parents=True, exist_ok=True)
+        for skill in sorted((CORE / "user-skills").iterdir()):
+            enlace = base / skill.name
+            if enlace.is_symlink() or not enlace.exists():
+                if enlace.is_symlink():
+                    enlace.unlink()
+                enlace.symlink_to(skill, target_is_directory=True)
+                print(f"Skill /{skill.name} disponible en todos tus proyectos")
+            else:
+                aviso(f"{enlace} ya existe y no es un enlace de Forge; no lo toco")
+        print("Siguiente: mete tus referencias en estilos/principal/referencias/ y en Claude Code ejecuta /forge-perfil")
+        return
+    ruta = ruta_perfil(prof)
+    if not (ruta / "preferencias.toml").exists():
+        err(f"no hay perfil en {ruta}; ejecuta `forge perfil init`")
+    prefs = load_toml(ruta / "preferencias.toml")
+    print(f"Perfil: {ruta}")
+    print(f"Entorno: {estado_md(ruta / 'entorno.md')}")
+    print("\nPreferencias por defecto")
+    for k, v in prefs.get("por_defecto", {}).items():
+        print(f"  {k:10} {v}")
+    destinos = sorted(p.stem for p in (ruta / "destinos").glob("*.md"))
+    print(f"\nDestinos: {', '.join(destinos) or 'ninguno'}")
+    print("Estilos:")
+    for d in sorted(p for p in (ruta / "estilos").iterdir() if p.is_dir()):
+        refs = [x for x in (d / "referencias").glob("*") if x.name != ".gitkeep"] if (d / "referencias").is_dir() else []
+        print(f"  {d.name:16} {estado_md(d / 'DESIGN.md')} · {len(refs)} referencias")
+
+
+# -- forge pref
+
+def cmd_pref(a):
+    raiz, proyecto = require_project()
+    if a.accion == "list":
+        _, _, efect = preferencias_efectivas(proyecto)
+        print(f"{'TEMA':10} {'VALOR':22} ORIGEN")
+        for k, (v, o) in efect.items():
+            print(f"{k:10} {str(v):22} {o}")
+        return
+    if not a.clave:
+        err(f"falta la clave: forge pref {a.accion} <clave> [valor]")
+    if a.accion == "set":
+        if not a.valor:
+            err("falta el valor: forge pref set <clave> <valor>")
+        toml_set(manifest_path(raiz), "preferencias", a.clave, a.valor)
+        print(f"{a.clave} = {a.valor} en este proyecto")
+    else:
+        toml_set(manifest_path(raiz), "preferencias", a.clave, None)
+        print(f"{a.clave} vuelve al valor de tu perfil")
+    proyecto = load_toml(manifest_path(raiz))
+    if a.clave == "estilo":
+        ruta, _, efect = preferencias_efectivas(proyecto)
+        origen = copiar_estilo(raiz, ruta, efect["estilo"][0], forzar=True)
+        print(f"design/ actualizado desde {origen} (los archivos anteriores quedan como .anterior)")
+    if a.clave == "destino":
+        ruta, _, efect = preferencias_efectivas(proyecto)
+        d = efect["destino"][0]
+        if d != "local" and (not ruta or not (ruta / "destinos" / f"{d}.md").exists()):
+            aviso(f"el destino '{d}' no está descrito en tu perfil; el arquitecto te preguntará cómo es")
+    sync(raiz, silencioso=True)
+
+
+# -- forge doctor
+
+def cmd_doctor(a):
+    errores, avisos = 0, 0
+
+    def ok(m):
+        print(f"✓ {m}")
+
+    def warn(m):
+        nonlocal avisos
+        avisos += 1
+        print(f"! {m}")
+
+    def mal(m):
+        nonlocal errores
+        errores += 1
+        print(f"✗ {m}")
+
+    print("Programas")
+    ok(f"Python {sys.version.split()[0]}")
+    for prog, obligatorio, uso in [("claude", True, "motor"), ("git", True, "control de versiones"),
+                                   ("age", True, "bóveda"), ("age-keygen", True, "bóveda"),
+                                   ("npx", False, "MCP de Playwright y otros"),
+                                   ("uvx", False, "MCP de FreeCAD, Graphify"),
+                                   ("kicad-cli", False, "ERC/DRC en hardware")]:
+        if shutil.which(prog):
+            ok(f"{prog} ({uso})")
+        elif obligatorio:
+            mal(f"falta {prog} ({uso})")
+        else:
+            warn(f"falta {prog} ({uso}, opcional)")
+
+    print("\nSuscripción")
+    hay_api = False
+    for var in VARS_API + VARS_PROVEEDOR:
+        if os.environ.get(var):
+            mal(f"{var} está definida: Claude Code no usaría tu suscripción")
+            hay_api = True
+    if not hay_api:
+        ok("sin claves de API ni proveedores en el entorno")
+
+    print("\nConfiguración y bóveda")
+    cfg = load_config(obligatorio=False)
+    if not cfg:
+        mal("falta la configuración; ejecuta `forge init`")
+    else:
+        ok(f"configuración en {CONFIG_FILE}")
+        for pnombre, prof in cfg.get("perfiles", {}).items():
+            b = Boveda(prof)
+            if not b.clave.exists():
+                warn(f"perfil {pnombre}: no hay clave age ({b.clave}); `forge secrets init`")
+            else:
+                modo = b.clave.stat().st_mode & 0o777
+                (ok if modo == 0o600 else mal)(f"perfil {pnombre}: clave age con permisos {oct(modo)}")
+            cat = b.catalogo()
+            if not b.catalogo_path.exists():
+                warn(f"perfil {pnombre}: no hay catálogo en {b.catalogo_path}")
+                continue
+            ok(f"perfil {pnombre}: catálogo con {len(cat)} entradas")
+            for sid, e in cat.items():
+                if not ID_RE.match(sid):
+                    mal(f"{sid}: id no válido")
+                if not b.fichero(sid).exists():
+                    warn(f"{sid}: sin valor (forge secrets add {sid})")
+                cad = como_fecha(e.get("caduca"))
+                if cad and cad < hoy():
+                    mal(f"{sid}: caducado el {cad}")
+                elif cad and (cad - hoy()).days <= 30:
+                    warn(f"{sid}: caduca el {cad}")
+
+    if cfg:
+        print("\nPerfil")
+        for pnombre, prof in cfg.get("perfiles", {}).items():
+            ruta = ruta_perfil(prof)
+            if not (ruta / "preferencias.toml").exists():
+                warn(f"perfil {pnombre}: no hay perfil en {ruta}; `forge perfil init`")
+                continue
+            ok(f"perfil {pnombre}: {ruta}")
+            prefs = load_toml(ruta / "preferencias.toml")
+            est = estado_md(ruta / "entorno.md")
+            (warn if est.startswith("sin rellenar") else ok)(f"entorno: {est}")
+            estilo = prefs.get("por_defecto", {}).get("estilo", "principal")
+            d = ruta / "estilos" / estilo
+            if not (d / "tokens.css").exists():
+                mal(f"el estilo por defecto '{estilo}' no tiene tokens.css")
+            else:
+                est = estado_md(d / "DESIGN.md")
+                (warn if est.startswith("provisional") else ok)(f"estilo {estilo}: {est}")
+            destino = prefs.get("por_defecto", {}).get("destino", "local")
+            if destino != "local" and not (ruta / "destinos" / f"{destino}.md").exists():
+                warn(f"el destino por defecto '{destino}' no tiene destinos/{destino}.md")
+
+    raiz = find_project()
+    if raiz:
+        print(f"\nProyecto en {raiz}")
+        proyecto = load_toml(manifest_path(raiz))
+        p = proyecto.get("proyecto", {})
+        if p.get("tipo") not in TIPOS:
+            mal(f"tipo de proyecto no válido: {p.get('tipo')}")
+        else:
+            ok(f"tipo {p.get('tipo')}, nivel máximo {p.get('nivel_max', 0)}")
+        niveles, mapa = mapa_modelos()
+        for nombre, fuente, _ in agentes_activos(raiz, proyecto):
+            cab, _ = parse_front(fuente.read_text(encoding="utf-8"))
+            resolver_modelo(nombre, front_get(cab, "nivel"), proyecto, niveles, mapa)
+        ok("modelos resueltos para todos los agentes")
+        catalogo_mcp = load_toml(CORE / "mcp.toml")
+        for s in proyecto.get("mcp", {}).get("servidores", []):
+            info = catalogo_mcp.get(s)
+            if not info:
+                mal(f"MCP desconocido: {s}")
+            elif info.get("pendiente"):
+                warn(f"MCP {s} pendiente de evaluar")
+            else:
+                faltan = [r for r in info.get("requiere", []) if not shutil.which(r)]
+                (warn if faltan else ok)(f"MCP {s}" + (f": falta {', '.join(faltan)}" if faltan else ""))
+        if cfg:
+            _, prof = perfil(cfg, p.get("perfil"))
+            cat = Boveda(prof).catalogo()
+            for sid in proyecto.get("secretos", {}).get("permitidos", []):
+                e = cat.get(sid)
+                if not e:
+                    mal(f"secreto permitido '{sid}' no está en el catálogo")
+                elif int(e.get("nivel_max", 0)) > int(p.get("nivel_max", 0)):
+                    warn(f"secreto '{sid}' es de nivel {e.get('nivel_max')} y el proyecto admite {p.get('nivel_max', 0)}")
+        if not (raiz / ".claude" / "agents").is_dir():
+            warn("falta .claude/agents; ejecuta `forge sync`")
+        if (raiz / ".forge" / "arranque.md").exists():
+            ok("arranque del proyecto confirmado (.forge/arranque.md)")
+        else:
+            warn("sin arranque: Claude te preguntará destino, estilo y datos al empezar (/arranque)")
+
+    print(f"\n{errores} errores, {avisos} avisos")
+    sys.exit(1 if errores else 0)
+
+
+# ------------------------------------------------------------------- main
+
+def main():
+    ap = argparse.ArgumentParser(prog="forge", description="Forge: kit SDD multiagente para Claude Code")
+    ap.add_argument("--version", action="version", version=f"forge {VERSION}")
+    sub = ap.add_subparsers(dest="comando", required=True)
+
+    s = sub.add_parser("init", help="crear la configuración de usuario")
+    s.add_argument("--boveda", help="carpeta de la bóveda (por defecto ~/forge-vault)")
+    s.add_argument("--si", action="store_true", help="aceptar valores por defecto sin preguntar")
+
+    sub.add_parser("tipos", help="listar los tipos de proyecto")
+
+    s = sub.add_parser("new", help="crear un proyecto nuevo")
+    s.add_argument("tipo")
+    s.add_argument("nombre")
+    s.add_argument("--dir", help="carpeta destino (por defecto ./<nombre>)")
+    s.add_argument("--estilo", help="estilo de tu perfil (por defecto, el de tus preferencias)")
+    s.add_argument("--destino", help="destino de tu perfil (local, proxmox, aws...)")
+
+    s = sub.add_parser("adopt", help="añadir Forge al repo actual")
+    s.add_argument("tipo")
+    s.add_argument("--nombre")
+    s.add_argument("--estilo")
+    s.add_argument("--destino")
+
+    s = sub.add_parser("perfil", help="tu perfil: entorno, preferencias, destinos y estilos")
+    s.add_argument("accion", choices=["init", "show", "ruta"])
+    s.add_argument("--ruta", help="carpeta del perfil (solo con init)")
+    s.add_argument("--perfil")
+
+    s = sub.add_parser("pref", help="preferencias de este proyecto (cambian las del perfil)")
+    s.add_argument("accion", choices=["list", "set", "reset"])
+    s.add_argument("clave", nargs="?")
+    s.add_argument("valor", nargs="?")
+
+    s = sub.add_parser("sync", help="regenerar .claude/ y .mcp.json del proyecto")
+    s.add_argument("--herramienta", default="claude")
+
+    s = sub.add_parser("run", help="lanzar Claude Code con el entorno de Forge",
+                       description="Todo lo que vaya tras `--` se pasa a claude.")
+    s.add_argument("--model", help="modelo de la sesión principal (p. ej. opus, sonnet)")
+    s.add_argument("--perfil")
+    s.add_argument("--sin-sync", action="store_true", help="no regenerar antes de lanzar")
+    s.add_argument("--permitir-api", action="store_true", help="permitir claves de API (no recomendado)")
+
+    s = sub.add_parser("exec", help="ejecutar un comando con secretos (lo usan los MCP)")
+    s.add_argument("--env", action="append", metavar="VAR=id")
+    s.add_argument("orden", nargs=argparse.REMAINDER)
+
+    s = sub.add_parser("model", help="ver y cambiar modelos de los agentes")
+    s.add_argument("accion", choices=["list", "set", "reset", "nivel"])
+    s.add_argument("objetivo", nargs="?", help="agente o nivel")
+    s.add_argument("valor", nargs="?", help="nivel o modelo")
+    s.add_argument("--plano", action="store_true", help="salida en tabla markdown")
+
+    s = sub.add_parser("agent", help="crear un agente propio del proyecto")
+    s.add_argument("accion", choices=["new"])
+    s.add_argument("nombre")
+    s.add_argument("--nivel", default="general")
+
+    s = sub.add_parser("secrets", help="gestionar la bóveda")
+    s.add_argument("accion", choices=["init", "list", "add", "rm", "check", "rekey"])
+    s.add_argument("id", nargs="?")
+    s.add_argument("--desde-stdin", action="store_true", help="leer el valor de la entrada estándar")
+    s.add_argument("--si", action="store_true", help="no pedir confirmación")
+    s.add_argument("--perfil")
+
+    sub.add_parser("doctor", help="comprobar que todo está en orden")
+
+    argv = sys.argv[1:]
+    extra = []
+    if argv and argv[0] == "run" and "--" in argv:
+        i = argv.index("--")
+        argv, extra = argv[:i], argv[i + 1:]
+    a = ap.parse_args(argv)
+
+    if a.comando == "model" and a.accion in ("set", "reset", "nivel") and not a.objetivo:
+        err(f"falta el agente o nivel: forge model {a.accion} <objetivo> ...")
+
+    {
+        "init": cmd_init, "tipos": cmd_tipos, "new": cmd_new, "adopt": cmd_adopt,
+        "sync": cmd_sync, "exec": cmd_exec, "model": cmd_model, "agent": cmd_agent,
+        "secrets": cmd_secrets, "doctor": cmd_doctor, "perfil": cmd_perfil, "pref": cmd_pref,
+    }.get(a.comando, lambda x: cmd_run(x, extra))(a)
+
+
+if __name__ == "__main__":
+    main()

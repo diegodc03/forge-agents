@@ -1,0 +1,24 @@
+__pycache__/
+*.pyc
+*.editado-a-mano
+
+# Secretos: nunca se versionan (ni cifrados)
+.env
+.env.*
+!.env.example
+*.age
+*.key
+*.pem
+*.p12
+age-key*
+keys.txt
+identity*
+vault/catalogo.toml
+vault/secretos/
+
+# Configuración local de Claude Code
+.claude/settings.local.json
+
+# Datos y registros locales
+data/
+*.log

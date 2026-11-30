@@ -1,0 +1,76 @@
+# Catálogo de capacidades de tu bóveda de Forge.
+#
+# Aquí se declara QUÉ tienes, nunca el valor. Este archivo se puede guardar en git
+# y compartir como plantilla. Los valores van cifrados con age en secretos/<id>.age
+# y se añaden con:  forge secrets add <id>
+#
+# Campos de cada entrada [id]:
+#   servicio      a qué servicio pertenece
+#   para          para qué se usa
+#   permisos      qué permisos tiene (siempre los mínimos)
+#   nivel_max     nivel de acción más alto que permite (0 leer ... 2 cambiar)
+#   variable      nombre de la variable de entorno con la que se entrega
+#   usable_en     tipos de proyecto que pueden usarlo
+#   caduca        fecha de caducidad (forge doctor avisa 30 días antes)
+#   prueba        comando para comprobar que funciona; recibe el secreto en $variable
+#   como_crearlo  instrucciones para quien rellene la bóveda
+#   compartir_con claves públicas age extra que también pueden descifrarlo
+
+[proxmox-ro]
+servicio = "Proxmox"
+para = "Lectura del inventario: nodos, contenedores, VMs, almacenamiento"
+permisos = "Token de API con el rol PVEAuditor (solo lectura)"
+nivel_max = 0
+variable = "PROXMOX_TOKEN"
+usable_en = ["servidor"]
+caduca = 2027-06-01
+prueba = 'curl -fsS -k -H "Authorization: PVEAPIToken=$PROXMOX_TOKEN" https://PROXMOX_IP:8006/api2/json/version >/dev/null'
+como_crearlo = "Proxmox: Datacenter > Permissions > API Tokens > Add. Usuario dedicado, separación de privilegios activada, rol PVEAuditor en /. El valor es USUARIO@REALM!ID=UUID."
+compartir_con = []
+
+[proxmox-acciones]
+servicio = "Proxmox"
+para = "Snapshots, arrancar y parar contenedores concretos"
+permisos = "Token con un rol propio limitado a un pool de pruebas"
+nivel_max = 2
+variable = "PROXMOX_TOKEN_ACCIONES"
+usable_en = ["servidor"]
+caduca = 2027-06-01
+prueba = 'curl -fsS -k -H "Authorization: PVEAPIToken=$PROXMOX_TOKEN_ACCIONES" https://PROXMOX_IP:8006/api2/json/version >/dev/null'
+como_crearlo = "Como proxmox-ro, pero con un rol propio (VM.Snapshot, VM.PowerMgmt) aplicado solo a un pool."
+compartir_con = []
+
+[ha-mcp-url]
+servicio = "Home Assistant (ha-mcp)"
+para = "Consultar estados, historial y automatizaciones"
+permisos = "URL privada de ha-mcp terminada en /readonly"
+nivel_max = 0
+variable = "HA_MCP_URL"
+usable_en = ["servidor", "hardware"]
+caduca = 2027-06-01
+prueba = 'curl -fsS -o /dev/null "$HA_MCP_URL" || test $? -eq 22'
+como_crearlo = "Integración HA-MCP Server > Configure > copiar la URL de conexión y añadir /readonly al final. Cuenta dedicada en Home Assistant."
+compartir_con = []
+
+[github-casa-os]
+servicio = "GitHub"
+para = "Issues y pull requests del repo de Casa OS"
+permisos = "Token fine-grained limitado a un repositorio"
+nivel_max = 1
+variable = "GITHUB_TOKEN"
+usable_en = ["desarrollo", "diseno"]
+caduca = 2027-03-01
+prueba = 'curl -fsS -H "Authorization: Bearer $GITHUB_TOKEN" https://api.github.com/user >/dev/null'
+como_crearlo = "GitHub > Settings > Developer settings > Fine-grained tokens. Solo el repositorio necesario y los permisos mínimos."
+compartir_con = []
+
+[context7-key]
+servicio = "Context7"
+para = "Más límite de consultas de documentación"
+permisos = "Clave gratuita de context7.com/dashboard"
+nivel_max = 0
+variable = "CONTEXT7_API_KEY"
+usable_en = ["desarrollo", "diseno", "hardware", "servidor", "documentacion"]
+caduca = 2027-11-01
+como_crearlo = "context7.com/dashboard > crear clave."
+compartir_con = []

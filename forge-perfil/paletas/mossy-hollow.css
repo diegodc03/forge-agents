@@ -1,0 +1,44 @@
+/* Paleta Mossy hollow: copia estos bloques sobre los de color de tokens.css */
+:root {
+  --color-fondo: #FBFCF2;
+  --color-superficie: #FFFFFF;
+  --color-borde: #BAC095;
+  --color-texto: #3D4127;
+  --color-texto-suave: #555C27;
+  --color-acento: #636B2F;
+  --color-acento-texto: #FFFFFF;
+  --color-acento-suave: #D4DE95;
+  --color-resalte: #BAC095;
+  --color-exito: #1F7A4D;
+  --color-aviso: #9A6700;
+  --color-error: #B42318;
+
+  --panel-lateral-fondo: #3D4127;
+  --panel-lateral-texto: #FFFFFF;
+  --panel-lateral-texto-suave: #D4DE95;
+  --panel-lateral-activo: #D4DE95;
+  --panel-lateral-activo-texto: #23261A;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-fondo: #23261A;
+    --color-superficie: #2E3222;
+    --color-borde: #3D4127;
+    --color-texto: #F1F4DC;
+    --color-texto-suave: #BAC095;
+    --color-acento: #D4DE95;
+    --color-acento-texto: #23261A;
+    --color-acento-suave: #3D4127;
+    --color-resalte: #636B2F;
+    --color-exito: #5FCB94;
+    --color-aviso: #E6B450;
+    --color-error: #F08A80;
+
+    --panel-lateral-fondo: #191B12;
+    --panel-lateral-texto: #F1F4DC;
+    --panel-lateral-texto-suave: #BAC095;
+    --panel-lateral-activo: #D4DE95;
+    --panel-lateral-activo-texto: #23261A;
+  }
+}

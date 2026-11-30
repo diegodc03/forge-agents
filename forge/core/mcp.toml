@@ -1,0 +1,70 @@
+# Servidores MCP que Forge sabe configurar.
+#
+# Cada proyecto elige los suyos en .forge/forge.toml ([mcp] servidores = [...])
+# y `forge sync` genera el .mcp.json del proyecto.
+#
+# Campos:
+#   tipo        "stdio" (programa local) o "http" (servidor remoto)
+#   comando/args  para stdio
+#   url/cabeceras para http (admiten ${VARIABLE})
+#   secretos    { VARIABLE = "id-del-catalogo" }
+#   exposicion  "mcp": forge descifra el secreto solo para el proceso del servidor
+#                      (recomendado; solo para stdio)
+#               "proceso": forge run lo pone en el entorno de Claude Code, porque
+#                      Claude Code lo necesita para expandir ${VARIABLE} en http.
+#                      Menos protegido: lo frenan los hooks, pero existe en el proceso.
+#   requiere    programas que deben estar instalados (lo comprueba forge doctor)
+#   pendiente   true = aún no evaluado; forge sync lo ignora
+
+[playwright]
+descripcion = "Navegador para probar y revisar interfaces"
+tipo = "stdio"
+comando = "npx"
+args = ["@playwright/mcp@latest"]
+requiere = ["npx"]
+
+[context7]
+# Recomendado: modo CLI + Skills a nivel de usuario (npx ctx7 setup --claude) y NO
+# este MCP, para no configurarlo dos veces. Úsalo solo si no tienes ese modo.
+descripcion = "Documentación actualizada de librerías"
+tipo = "http"
+url = "https://mcp.context7.com/mcp"
+# Con clave (más límite), crea el secreto context7-key y descomenta:
+# cabeceras = { Authorization = "Bearer ${CONTEXT7_API_KEY}" }
+# secretos = { CONTEXT7_API_KEY = "context7-key" }
+# exposicion = "proceso"
+
+[figma]
+descripcion = "Diseños de Figma (se autentica con /mcp dentro de Claude Code)"
+tipo = "http"
+url = "https://mcp.figma.com/mcp"
+
+[home-assistant]
+descripcion = "Home Assistant mediante ha-mcp. Usa la URL de solo lectura para nivel 0"
+tipo = "http"
+url = "${HA_MCP_URL}"
+secretos = { HA_MCP_URL = "ha-mcp-url" }
+exposicion = "proceso"
+
+[esp-idf]
+descripcion = "Compilar y flashear proyectos ESP-IDF (servidor oficial de Espressif)"
+tipo = "stdio"
+comando = "eim"
+args = ["run", "idf.py mcp-server"]
+requiere = ["eim"]
+
+[freecad]
+descripcion = "Modelado 3D en FreeCAD (requiere su complemento y el servidor RPC arrancado)"
+tipo = "stdio"
+comando = "uvx"
+args = ["freecad-mcp"]
+requiere = ["uvx"]
+
+[proxmox]
+descripcion = "Proxmox: pendiente de elegir y evaluar un servidor MCP"
+pendiente = true
+tipo = "stdio"
+comando = "PENDIENTE"
+args = []
+secretos = { PROXMOX_TOKEN = "proxmox-ro" }
+exposicion = "mcp"

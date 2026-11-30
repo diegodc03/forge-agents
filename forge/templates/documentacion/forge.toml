@@ -1,0 +1,26 @@
+[proyecto]
+nombre = "{{nombre}}"
+tipo = "documentacion"
+perfil = "personal"
+nivel_max = 1
+
+[agentes]
+activos = ["chief-architect", "spec-writer", "reviewer"]
+
+[modelos]
+# En documentación el revisor no necesita el nivel más alto.
+reviewer = "general"
+
+# Cambios respecto a tu perfil solo para este proyecto (o `forge pref set <clave> <valor>`).
+# Claves: destino, estilo, datos, acceso, red, idioma, licencia. Vacío = lo de tu perfil.
+[preferencias]
+
+[mcp]
+servidores = []
+
+[secretos]
+permitidos = []
+
+[niveles]
+preguntar = []
+denegar = []

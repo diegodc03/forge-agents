@@ -1,0 +1,86 @@
+/* Estilo "panel" de Diego · paleta Stormy morning · fuente Outfit
+   Carga la fuente con: <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap">
+   Para cambiar de paleta: sustituye los dos bloques de color por los de ../../paletas/<paleta>.css */
+
+:root {
+  /* Color (modo claro) */
+  --color-fondo: #F5F9FE;
+  --color-superficie: #FFFFFF;
+  --color-borde: #BDDDFC;
+  --color-texto: #384959;
+  --color-texto-suave: #557390;
+  --color-acento: #384959;
+  --color-acento-texto: #FFFFFF;
+  --color-acento-suave: #BDDDFC;
+  --color-resalte: #88BDF2;
+  --color-exito: #1F7A4D;
+  --color-aviso: #9A6700;
+  --color-error: #B42318;
+
+  --panel-lateral-fondo: #384959;
+  --panel-lateral-texto: #FFFFFF;
+  --panel-lateral-texto-suave: #BDDDFC;
+  --panel-lateral-activo: #88BDF2;
+  --panel-lateral-activo-texto: #1E2731;
+
+  /* Tipografía: Outfit (Google Fonts) */
+  --fuente-base: "Outfit", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fuente-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --texto-xs: 0.75rem;
+  --texto-s: 0.875rem;
+  --texto-m: 1rem;
+  --texto-l: 1.25rem;
+  --texto-xl: 1.75rem;
+  --texto-xxl: 2.25rem;
+  --peso-ligero: 300;
+  --peso-normal: 400;
+  --peso-medio: 500;
+  --peso-fuerte: 600;
+  --interlineado: 1.5;
+
+  /* Espaciado (escala de 4 px) */
+  --esp-1: 0.25rem;
+  --esp-2: 0.5rem;
+  --esp-3: 0.75rem;
+  --esp-4: 1rem;
+  --esp-6: 1.5rem;
+  --esp-8: 2rem;
+  --esp-12: 3rem;
+
+  /* Forma y movimiento (supuestos: se afinan leyendo el kit en Figma) */
+  --radio: 10px;
+  --radio-grande: 16px;
+  --sombra: 0 1px 3px rgb(0 0 0 / 0.08);
+  --borde-ancho: 1px;
+  --duracion-rapida: 150ms;
+  --duracion-normal: 220ms;
+  --curva-salida: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Estructura de panel */
+  --ancho-panel-lateral: 248px;
+  --ancho-panel-lateral-plegado: 72px;
+  --alto-cabecera: 64px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-fondo: #1E2731;
+    --color-superficie: #27333F;
+    --color-borde: #384959;
+    --color-texto: #E8F1FB;
+    --color-texto-suave: #BDDDFC;
+    --color-acento: #88BDF2;
+    --color-acento-texto: #1E2731;
+    --color-acento-suave: #384959;
+    --color-resalte: #6A89A7;
+    --color-exito: #5FCB94;
+    --color-aviso: #E6B450;
+    --color-error: #F08A80;
+
+    --panel-lateral-fondo: #18212A;
+    --panel-lateral-texto: #E8F1FB;
+    --panel-lateral-texto-suave: #BDDDFC;
+    --panel-lateral-activo: #88BDF2;
+    --panel-lateral-activo-texto: #1E2731;
+  }
+}

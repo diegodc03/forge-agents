@@ -1,0 +1,45 @@
+[proyecto]
+nombre = "{{nombre}}"
+tipo = "servidor"
+perfil = "personal"
+# Empieza en 0 (solo lectura). Súbelo a 2 cuando el inventario y las copias estén claros.
+nivel_max = 0
+
+[agentes]
+activos = [
+  "chief-architect", "infra-architect", "spec-writer",
+  "homelab-operator", "reviewer",
+]
+
+[modelos]
+
+# Cambios respecto a tu perfil solo para este proyecto (o `forge pref set <clave> <valor>`).
+# Claves: destino, estilo, datos, acceso, red, idioma, licencia. Vacío = lo de tu perfil.
+[preferencias]
+
+[mcp]
+# Añade "home-assistant" (y "proxmox" cuando esté evaluado) cuando tengas sus secretos.
+# Context7 no va aquí: se usa como CLI + Skills (npx ctx7 setup --claude).
+servidores = []
+
+[secretos]
+permitidos = []
+
+[niveles]
+# Nivel 2: cambios reales que piden confirmación (si nivel_max >= 2).
+preguntar = [
+  "^mcp__.*__.*(create|update|set|start|stop|restart|reboot|shutdown|migrate|clone|remove|delete|call_service|bulk).*",
+  "^Bash:.*\\b(pct|qm)\\s+(start|stop|shutdown|reboot|set|create|clone|migrate|resize)\\b",
+  "^Bash:.*\\bsystemctl\\s+(start|stop|restart|enable|disable)\\b",
+  "^Bash:.*\\bdocker\\s+(compose\\s+)?(up|down|rm|stop|restart|kill)\\b",
+]
+# Nivel 3: nunca desde el agente.
+denegar = [
+  "^mcp__.*__.*(destroy|purge|delete_storage|delete_backup|manage_backup|firewall).*",
+  "^Bash:.*\\b(pct|qm)\\s+destroy\\b",
+  "^Bash:.*\\bpvesm\\s+(remove|free)\\b",
+  "^Bash:.*\\b(zfs|zpool)\\s+destroy\\b",
+  "^Bash:.*\\b(vzdump|proxmox-backup-client)\\b.*\\b(remove|prune|delete)\\b",
+  "^Bash:.*\\bpve-firewall\\b",
+  "^Bash:.*\\brm\\s+-rf\\s+/",
+]

@@ -1,0 +1,35 @@
+[proyecto]
+nombre = "{{nombre}}"
+tipo = "hardware"
+perfil = "personal"
+nivel_max = 1
+
+[agentes]
+activos = [
+  "chief-architect", "hardware-architect", "software-architect",
+  "spec-writer", "firmware-dev", "test-engineer", "reviewer",
+]
+
+[modelos]
+
+# Cambios respecto a tu perfil solo para este proyecto (o `forge pref set <clave> <valor>`).
+# Claves: destino, estilo, datos, acceso, red, idioma, licencia. Vacío = lo de tu perfil.
+[preferencias]
+
+[mcp]
+# Añade "esp-idf" si programas con ESP-IDF, o "freecad" para piezas impresas.
+servidores = []
+
+[secretos]
+permitidos = []
+
+[niveles]
+# Flashear un dispositivo es una acción real: pide confirmación.
+preguntar = [
+  "^mcp__.*__flash.*",
+  "^Bash:.*\\b(esphome\\s+(run|upload)|idf\\.py\\b.*\\bflash|pio\\s+run\\b.*-t\\s*upload|esptool(\\.py)?\\b.*\\bwrite_flash|arduino-cli\\s+upload)\\b",
+]
+denegar = [
+  "^Bash:.*\\besptool(\\.py)?\\b.*\\b(erase_flash|burn_efuse|write_efuse)\\b",
+  "^Bash:.*\\bespefuse(\\.py)?\\b",
+]

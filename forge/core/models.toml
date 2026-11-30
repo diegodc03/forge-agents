@@ -1,0 +1,30 @@
+# Política de modelos de Forge
+#
+# Los agentes no nombran modelos: tienen un NIVEL. Este archivo traduce cada nivel
+# al modelo concreto de cada herramienta de terminal.
+#
+# Para cambiarlo solo en tu ordenador, sin tocar el kit:
+#   forge model nivel <nivel> <modelo>     (escribe en ~/.config/forge/models.toml)
+# Para un agente concreto de un proyecto:
+#   forge model set <agente> <nivel|modelo>
+
+herramienta = "claude"
+
+[niveles]
+razonamiento = "Diseño, arquitectura, seguridad, concurrencia, protocolos desde la especificación y revisión exigente"
+general = "Implementación con spec y plan claros, pruebas y tareas normales"
+rapido = "Tareas mecánicas: renombrar, plantillas, formateo, resúmenes cortos"
+
+# Claude Code con tu suscripción. Valores admitidos por Claude Code en el campo
+# `model` de un subagente: sonnet, opus, haiku, fable, inherit o un ID completo.
+[herramientas.claude]
+razonamiento = "opus"
+general = "sonnet"
+rapido = "haiku"
+
+# Otras herramientas de terminal (sin probar todavía). Cuando cambies de herramienta,
+# rellena aquí sus nombres de modelo y escribe su adaptador en `forge sync`.
+# [herramientas.opencode]
+# razonamiento = "proveedor/modelo-grande"
+# general = "proveedor/modelo-medio"
+# rapido = "proveedor/modelo-pequeño"

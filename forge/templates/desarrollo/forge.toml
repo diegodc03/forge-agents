@@ -1,0 +1,36 @@
+[proyecto]
+nombre = "{{nombre}}"
+tipo = "desarrollo"
+perfil = "personal"
+# 0 leer, 1 construir y probar en el proyecto, 2 cambios reales con aprobación
+nivel_max = 1
+
+[agentes]
+activos = [
+  "chief-architect", "software-architect", "spec-writer",
+  "backend-dev", "frontend-dev", "ui-designer",
+  "test-engineer", "reviewer",
+]
+
+# Cambios de modelo para este proyecto: agente = "nivel" o "modelo".
+# Ejemplo: reviewer = "general"   o   backend-dev = "opus"
+[modelos]
+
+# Cambios respecto a tu perfil solo para este proyecto (o `forge pref set <clave> <valor>`).
+# Claves: destino, estilo, datos, acceso, red, idioma, licencia. Vacío = lo de tu perfil.
+[preferencias]
+
+[mcp]
+servidores = ["playwright"]
+
+[secretos]
+# IDs del catálogo de tu bóveda que este proyecto puede usar.
+permitidos = []
+
+[niveles]
+preguntar = [
+  "^Bash:.*\\bdocker\\s+(compose\\s+)?(rm|down|stop|kill)\\b",
+]
+denegar = [
+  "^Bash:.*\\brm\\s+-rf\\s+(/|~)",
+]

@@ -1,0 +1,27 @@
+# Secretos: nunca se versionan (ni cifrados)
+.env
+.env.*
+!.env.example
+*.age
+*.key
+*.pem
+*.p12
+age-key*
+keys.txt
+identity*
+forge-vault/secretos/*
+!forge-vault/secretos/.gitkeep
+
+# Material de terceros (UI Kits con su propia licencia)
+forge-perfil/estilos/principal/referencias/estilosDePagina/**/*.png
+forge-perfil/estilos/principal/referencias/estilosDePagina/**/*Midbox*/
+
+# Proyecto de ejemplo no relacionado
+lista-compra/
+
+# Local
+__pycache__/
+*.pyc
+.claude/settings.local.json
+data/
+*.log

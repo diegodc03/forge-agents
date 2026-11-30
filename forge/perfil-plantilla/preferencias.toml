@@ -1,0 +1,31 @@
+# Preferencias por defecto de tus proyectos.
+# Un proyecto las cambia en .forge/forge.toml, sección [preferencias],
+# o con `forge pref set <clave> <valor>` dentro del proyecto.
+
+[por_defecto]
+# Dónde se ejecuta: nombre de un archivo de destinos/ (sin .md)
+destino = "local"
+# Estilo visual: nombre de una carpeta de estilos/
+estilo = "principal"
+# Dónde viven los datos: sqlite | json | base-de-datos-del-destino
+datos = "sqlite"
+# Usuarios: sin-usuarios | usuario-unico | varios-usuarios
+acceso = "sin-usuarios"
+# Red: solo-local | red-de-casa | internet
+red = "solo-local"
+idioma = "es"
+licencia = "privada"
+
+# Lo que el arquitecto decide por su cuenta, según encaje con la arquitectura.
+[decide_arquitecto]
+temas = ["lenguaje", "framework", "librerías", "estructura del código"]
+
+# Lo que se pregunta SIEMPRE antes de hacerlo, aunque haya valor por defecto.
+[preguntar_siempre]
+temas = [
+  "exponer algo a internet",
+  "guardar datos personales de otras personas",
+  "cambios en tu servidor o tus servicios",
+  "servicios de pago o con coste",
+  "borrar o migrar datos existentes",
+]

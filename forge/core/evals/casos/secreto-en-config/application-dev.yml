@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://192.168.1.40:5432/coche
+    username: coche_app
+    password: ContrasenaDeEjemplo2026
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+
+notificaciones:
+  telegram:
+    token: "ejemplo-token-telegram-no-real-123456"
