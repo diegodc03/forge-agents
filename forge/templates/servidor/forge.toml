@@ -14,7 +14,7 @@ activos = [
 [modelos]
 
 # Cambios respecto a tu perfil solo para este proyecto (o `forge pref set <clave> <valor>`).
-# Claves: destino, estilo, datos, acceso, red, idioma, licencia. Vacío = lo de tu perfil.
+# Claves: destino, estilo, datos, acceso, red, idioma, licencia, verificacion. Vacío = lo de tu perfil.
 [preferencias]
 
 [mcp]

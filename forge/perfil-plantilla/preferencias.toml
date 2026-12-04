@@ -15,6 +15,8 @@ acceso = "sin-usuarios"
 red = "solo-local"
 idioma = "es"
 licencia = "privada"
+# Cuándo pasan test-engineer y reviewer: ninguna | final | bloques | tarea
+verificacion = "final"
 
 # Lo que el arquitecto decide por su cuenta, según encaje con la arquitectura.
 [decide_arquitecto]

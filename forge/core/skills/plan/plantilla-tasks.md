@@ -1,6 +1,6 @@
 # Tareas NNN: título
 
-Cada tarea: agente, modelo, riesgo, dependencias y criterio de hecho verificable. El orquestador las ejecuta en orden. Las de riesgo alto llevan segunda revisión con otro modelo. **Leer** dice qué necesita abrir el agente. Las de riesgo bajo se revisan juntas al cerrar su bloque.
+Cada tarea: agente, modelo, riesgo, dependencias y criterio de hecho verificable. El orquestador las ejecuta en orden. Las de riesgo alto llevan segunda revisión con otro modelo. **Leer** dice qué necesita abrir el agente. Cuándo pasan `test-engineer` y `reviewer` lo decide el modo de verificación.
 
 Reglas comunes: ... (una sola vez; las tareas no las repiten)
 
@@ -27,4 +27,8 @@ Reglas comunes: ... (una sola vez; las tareas no las repiten)
     - Alcance: ...
     - Pruebas primero: ...
     - Criterio de hecho: ...
-- [ ] **Cierre del bloque 1:** revisión de las tareas de riesgo bajo; `test-engineer` si hay tareas de riesgo medio o alto.
+- [ ] **Cierre del bloque 1** (solo en modo `bloques`)
+
+## Verificación final
+
+- [ ] **Verificación final** según el modo de verificación

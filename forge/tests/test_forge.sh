@@ -158,6 +158,11 @@ esperar "estilo por proyecto" 'grep -q "#00aa66" design/tokens.css && [ -f desig
 forge pref reset destino >/dev/null 2>&1
 esperar "reset vuelve al perfil" 'grep -q "| destino | local | perfil |" .forge/perfil-efectivo.md'
 forge pref list | grep -q "estilo .*web .*proyecto" && ok "pref list" || mal "pref list"
+forge pref list | grep -q "verificacion .*final" && ok "verificación final por defecto" || mal "verificación final por defecto"
+forge pref set verificacion bloques >/dev/null 2>&1
+esperar "cambia la verificación" 'grep -q "| verificacion | bloques | proyecto |" .forge/perfil-efectivo.md'
+forge pref set verificacion siempre >/dev/null 2>&1 && mal "rechaza verificación no válida" || ok "rechaza verificación no válida"
+forge pref reset verificacion >/dev/null 2>&1
 cd "$TMP"
 forge new desarrollo con-flags --estilo web --destino aws >/dev/null 2>&1
 esperar "new con --estilo y --destino" 'grep -q "#00aa66" con-flags/design/tokens.css && grep -q "| destino | aws | proyecto |" con-flags/.forge/perfil-efectivo.md'

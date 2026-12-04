@@ -271,8 +271,10 @@ def necesita(programa):
 
 PREFS_KIT = {
     "destino": "local", "estilo": "principal", "datos": "sqlite",
-    "acceso": "sin-usuarios", "red": "solo-local", "idioma": "es", "licencia": "privada",
+    "acceso": "sin-usuarios", "red": "solo-local", "idioma": "es", "licencia": "privada", "verificacion": "final",
 }
+# Cuándo pasan test-engineer y reviewer en /implementar
+VERIFICACION = ("ninguna", "final", "bloques", "tarea")
 
 
 def ruta_perfil(prof):
@@ -1031,6 +1033,8 @@ def cmd_pref(a):
     if a.accion == "set":
         if not a.valor:
             err("falta el valor: forge pref set <clave> <valor>")
+        if a.clave == "verificacion" and a.valor not in VERIFICACION:
+            err(f"verificacion no válida: {a.valor}. Valores: {', '.join(VERIFICACION)}")
         toml_set(manifest_path(raiz), "preferencias", a.clave, a.valor)
         print(f"{a.clave} = {a.valor} en este proyecto")
     else:

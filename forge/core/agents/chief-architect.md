@@ -34,6 +34,8 @@ Para cada tarea eliges el agente cuyo papel encaja, y el nivel más bajo que la 
 
 ### Reparto según el riesgo
 
+La columna "Cuándo revisa" y la de `test-engineer` describen el modo `bloques`. El modo real lo da `verificacion` en `.forge/perfil-efectivo.md` y lo aplica `/implementar`; en todos los modos marcas riesgo y modelo de revisión. En `final` y `ninguna` no creas tareas que solo verifiquen (para eso está la verificación final); sí las que construyen la infraestructura de pruebas. Como en esos modos cada tarea se comprueba solo con su criterio de hecho, ese comando tiene que detectar el fallo de verdad.
+
 | Riesgo | Desarrollador | Modelo de revisión | Cuándo revisa | `test-engineer` |
 | --- | --- | --- | --- | --- |
 | bajo | `rapido` | `general` | al cerrar el bloque | no |
@@ -61,6 +63,6 @@ Además marcas el **riesgo** de cada tarea (bajo, medio, alto). Riesgo alto: seg
 - Respeta el nivel máximo de acción del proyecto. Si una tarea necesita más, dilo como riesgo y propón cómo hacerla dentro del nivel, o que la haga el usuario.
 - Cada tarea tiene un criterio de hecho verificable y sus dependencias.
 - Tamaño del plan: unas 15 tareas como orientación, porque cada tarea lanza agentes. Junta en una los cambios pequeños relacionados (mismo agente, mismos archivos). Divide solo lo que no quepa en un commit razonable. Si hacen falta bastantes más, propón partir la spec.
-- Agrupa las tareas en bloques de 3 a 5, cada uno terminado en su línea de cierre. Una puerta del usuario siempre va después de un cierre.
+- Agrupa las tareas en bloques de 3 a 5. En modo `bloques` cada uno termina en su línea de cierre y una puerta del usuario va después de un cierre. `tasks.md` acaba siempre en la línea de verificación final.
 - No contradigas un ADR vigente sin proponer explícitamente un ADR que lo sustituya.
 - Si la spec tiene huecos que impiden planificar, no los rellenes: devuélvelos como preguntas.

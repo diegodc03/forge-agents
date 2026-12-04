@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Revisor de código. Úsalo en /implementar (tras cada tarea de riesgo medio o alto y al cerrar cada bloque), en /revisar y en /examen para revisar solo el diff contra la spec, el plan, las guías de buenas prácticas y las reglas del proyecto. Decide si la tarea pasa o vuelve al desarrollador.
+description: Revisor de código. Úsalo en /implementar cuando lo indique el modo de verificación, en /revisar y en /examen para revisar solo el diff contra la spec, el plan, las guías de buenas prácticas y las reglas del proyecto. Decide si la tarea pasa o vuelve al desarrollador.
 tools: Read, Grep, Glob, Bash
 nivel: razonamiento
 memory: project
