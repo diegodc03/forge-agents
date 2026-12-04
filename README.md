@@ -30,8 +30,63 @@ forge (terminal) ──> Claude Code con tu suscripción
 2. `/aprobar spec NNN`: la apruebas tú.
 3. `/plan NNN`: los especialistas aconsejan y el arquitecto jefe escribe el plan y la tabla de **agente, modelo y riesgo** de cada tarea.
 4. `/aprobar plan NNN`: revisas y apruebas.
-5. `/implementar NNN`: cada tarea la hace su agente con su modelo, luego pruebas y revisión.
+5. `/implementar NNN`: cada tarea la hace su agente con su modelo y sus pruebas unitarias; el tester y el revisor pasan según el [modo de verificación](#modo-de-verificación) (por defecto, una vez al final).
 6. `/retro NNN`: propuestas de mejora del kit; decides tú.
+
+## Uso diario
+
+No hace falta copiar las carpetas en cada proyecto: `~/.local/bin/forge` enlaza con este repo y `~/.config/forge/config.toml` apunta al perfil y a la bóveda.
+
+```bash
+forge new desarrollo mi-proyecto   # proyecto nuevo
+cd ~/ruta/repo && forge adopt desarrollo   # o añadir Forge a un repo que ya existe (una sola vez)
+forge run                          # cada vez que trabajes: sincroniza y abre Claude Code
+```
+
+Dentro de Claude Code, la primera vez `/arranque`; después, el [flujo de trabajo](#flujo-de-trabajo).
+
+| Quiero | Cómo |
+| --- | --- |
+| Actualizar Forge | `git pull` en este repo; cada proyecto lo recibe en su siguiente `forge run` |
+| Abrir la sesión con otro modelo | `forge run --model opus` (por defecto, Sonnet) |
+| Ver o cambiar modelos de los agentes | `forge model list`, `forge model set <agente> <nivel\|modelo>` |
+| Ver preferencias del proyecto | `forge pref list` |
+| Gastar menos sesión | `/clear` entre `/spec`, `/plan` e `/implementar`, y cada bloque de 3 a 5 tareas |
+| Comprobar que todo está bien | `forge doctor` |
+
+### Modo de verificación
+
+Decide cuándo pasan `test-engineer` y `reviewer`.
+
+| Modo | Cuándo pasan |
+| --- | --- |
+| `ninguna` | Solo si los pides; antes de una tarea de riesgo alto te avisa |
+| `final` (por defecto) | Una vez al final; las tareas de riesgo alto se revisan en el momento |
+| `bloques` | En tareas de riesgo medio y alto, y al cerrar cada bloque |
+| `tarea` | Revisión en cada tarea |
+
+- Un proyecto: `forge pref set verificacion bloques`.
+- Todos: `verificacion` en `forge-perfil/preferencias.toml`.
+- Una sola vez: `/implementar 001 bloques`.
+
+### Qué no se actualiza solo
+
+- `forge run` actualiza agentes, skills, hooks, guías, ajustes y MCP. **No reescribe `AGENTS.md` ni `CLAUDE.md`** de un proyecto ya creado.
+- En un proyecto antiguo, cambia a mano en su `AGENTS.md` la línea de `/implementar` por: "`test-engineer` y `reviewer` pasan según `verificacion` (por defecto una vez al final; el riesgo alto se revisa en el momento)". Compara el resto con `forge/core/AGENTS.md` y `forge/core/CLAUDE.md`.
+- Las skills de diseño y animación viven en `~/.claude/skills`, fuera de este repo: en otro ordenador hay que instalarlas.
+- La clave age y los secretos no viajan con `git`.
+
+## Novedades
+
+### 2026-12-05
+- **Modo de verificación** (`ninguna`, `final`, `bloques`, `tarea`); por defecto `final`. Se pregunta en `/arranque`.
+- **Menos agentes:** planes de unas 15 tareas en bloques de 3 a 5; aviso antes de tener más de dos agentes a la vez.
+- **Orquestador en Sonnet** al usar `forge run` en un proyecto (`orquestador` en `forge/core/models.toml`).
+- **Lecturas cortas:** fichas y extractos en vez de documentos grandes; reglas comunes una sola vez en `tasks.md`.
+- **Commits sin firma de IA** en proyectos Forge (`attribution` vacío en los ajustes).
+- **Modelo según riesgo:** desarrollo de riesgo bajo en Haiku (sube a Sonnet al primer fallo), medio en Sonnet, revisión de riesgo alto en Opus con segunda revisión.
+- **Memoria:** `docs/MAPA.md` por proyecto, campo **Leer:** en cada tarea y memoria propia en `reviewer`, `backend-dev` y `frontend-dev`.
+- **Skills de diseño y movimiento** anotadas en la plantilla de `CLAUDE.md`, leyendo solo las que pida la tarea.
 
 ## Cómo se usan las tres carpetas
 
