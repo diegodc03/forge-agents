@@ -80,6 +80,11 @@ echo "== run y suscripción"
 ANTHROPIC_API_KEY=sk-falsa forge run >/dev/null 2>&1 && mal "bloquea ANTHROPIC_API_KEY" || ok "bloquea ANTHROPIC_API_KEY"
 salida="$(forge run --model sonnet -- -c 2>&1)"
 echo "$salida" | grep -q "CLAUDE_ARGS=--model sonnet -c" && ok "pasa modelo y argumentos" || mal "pasa modelo y argumentos"
+salida="$(forge run 2>&1)"
+echo "$salida" | grep -q "CLAUDE_ARGS=--model sonnet$" && ok "orquestador en sonnet por defecto" || mal "orquestador en sonnet por defecto"
+salida="$(forge run -- --model opus 2>&1)"
+echo "$salida" | grep -q "CLAUDE_ARGS=--model opus$" && ok "respeta --model tras --" || mal "respeta --model tras --"
+esperar "settings sin firma en commits" 'python3 -c "import json;a=json.load(open(\".claude/settings.json\"))[\"attribution\"];assert a[\"commit\"]==a[\"pr\"]==\"\""'
 
 echo "== secretos por proyecto"
 cd "$TMP"

@@ -22,7 +22,7 @@ Todo trabajo no trivial sigue este orden. Cada paso deja un archivo en `specs/<N
 2. **Puerta 1:** el usuario aprueba la spec con `/aprobar spec <nombre>`.
 3. `/plan` crea `plan.md` y `tasks.md`: arquitectura, decisiones (ADR), y qué agente y qué modelo hace cada tarea.
 4. **Puerta 2:** el usuario aprueba el plan con `/aprobar plan <nombre>`.
-5. `/implementar` ejecuta las tareas una a una: agente asignado, pruebas, revisión.
+5. `/implementar` ejecuta las tareas con su agente asignado; pruebas y revisión según el riesgo, por tarea o por bloque.
 6. `/retro` actualiza `docs/MAPA.md` y propone mejoras al kit, sin aplicarlas.
 
 Nadie salta una puerta. Si la spec o el plan cambian de forma relevante, vuelven a estado borrador y necesitan nueva aprobación.
@@ -78,4 +78,5 @@ El nivel máximo de cada proyecto está en `.forge/forge.toml`. Un hook aplica e
 ## Git
 
 - Commits pequeños, uno por tarea, con mensaje en español que diga qué y por qué.
+- Los commits y las PR no llevan líneas `Co-Authored-By` ni firmas de Claude o de otra IA.
 - Nunca se hace `push` ni se reescribe historia sin que el usuario lo pida.

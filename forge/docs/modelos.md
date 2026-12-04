@@ -15,7 +15,7 @@ Del más concreto al más general:
 1. **Una tarea:** el arquitecto jefe propone agente, modelo, riesgo y segunda revisión en la tabla de `plan.md` y `tasks.md`. Tú cambias filas antes de `/aprobar plan`. Al implementar, el orquestador pasa ese modelo en cada invocación del subagente, que es lo que Claude Code aplica primero.
 2. **Un agente en un proyecto:** `forge model set reviewer opus` (escribe `[modelos]` en `.forge/forge.toml` y regenera).
 3. **Un nivel en todos tus proyectos:** `forge model nivel general opus` (escribe `~/.config/forge/models.toml`).
-4. **La sesión principal:** `forge run --model opus` o `/model` dentro de Claude Code.
+4. **La sesión principal:** en un proyecto, `forge run` usa Sonnet (`orquestador` en `models.toml`). Se cambia con `forge run --model opus` o `/model` dentro de Claude Code.
 
 Valores que acepta Claude Code en un subagente: `sonnet`, `opus`, `haiku`, `fable`, `inherit` o un ID completo como `claude-opus-5-5`. Qué modelos tienes disponibles depende de tu plan.
 

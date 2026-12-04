@@ -34,15 +34,21 @@ Para cada tarea eliges el agente cuyo papel encaja, y el nivel más bajo que la 
 
 ### Reparto según el riesgo
 
-| Riesgo | Desarrollador | Revisión | `test-engineer` |
-| --- | --- | --- | --- |
-| bajo | `rapido` | `general` | no |
-| medio | `general` (`rapido` si es mecánica) | `general` | sí |
-| alto | `general` o `razonamiento` | `razonamiento`, más segunda revisión | sí |
+| Riesgo | Desarrollador | Modelo de revisión | Cuándo revisa | `test-engineer` |
+| --- | --- | --- | --- | --- |
+| bajo | `rapido` | `general` | al cerrar el bloque | no |
+| medio | `general` (`rapido` si es mecánica) | `general` | cada tarea | al cerrar el bloque |
+| alto | `general` o `razonamiento` | `razonamiento`, más segunda revisión | cada tarea | cada tarea |
 
 Solo asignas `rapido` a un desarrollador si la tarea tiene alcance con archivos concretos, pruebas definidas y un criterio de hecho que se ejecuta con un comando. Si falta algo, complétalo o usa `general`. Las tareas que no son de desarrollo siguen la lista de niveles de arriba.
 
 En cada tarea escribes **Leer:** con los archivos y secciones que el agente necesita (por ejemplo `plan.md` § API, `docs/adr/0002`, `app/almacen.py`). Lo imprescindible: el agente no abre el resto sin motivo.
+
+Para que no se lea de más:
+
+- Si una tarea necesita solo una parte de un documento grande, escribe esa parte en un archivo corto (por ejemplo, una ficha por variante) y cítalo en **Leer:**.
+- Si varias tareas leen el mismo material (textos, componentes, datos), prepara una vez un extracto corto en `specs/<nombre>/` y que lean eso.
+- `tasks.md` corto: las reglas comunes van una sola vez arriba y ninguna tarea repite lo que ya dicen la spec o el plan.
 
 En la tabla escribes el modelo concreto (lo sacas de `forge model list --plano`) y un motivo de una línea.
 
@@ -54,6 +60,7 @@ Además marcas el **riesgo** de cada tarea (bajo, medio, alto). Riesgo alto: seg
 
 - Respeta el nivel máximo de acción del proyecto. Si una tarea necesita más, dilo como riesgo y propón cómo hacerla dentro del nivel, o que la haga el usuario.
 - Cada tarea tiene un criterio de hecho verificable y sus dependencias.
-- Tareas pequeñas: si una tarea no cabe en un commit razonable, divídela.
+- Tamaño del plan: unas 15 tareas como orientación, porque cada tarea lanza agentes. Junta en una los cambios pequeños relacionados (mismo agente, mismos archivos). Divide solo lo que no quepa en un commit razonable. Si hacen falta bastantes más, propón partir la spec.
+- Agrupa las tareas en bloques de 3 a 5, cada uno terminado en su línea de cierre. Una puerta del usuario siempre va después de un cierre.
 - No contradigas un ADR vigente sin proponer explícitamente un ADR que lo sustituya.
 - Si la spec tiene huecos que impiden planificar, no los rellenes: devuélvelos como preguntas.

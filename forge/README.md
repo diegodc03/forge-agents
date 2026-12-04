@@ -22,7 +22,7 @@ forge (terminal) ──> Claude Code con tu suscripción
 2. `/aprobar spec NNN`: la abres tú.
 3. `/plan NNN`: los especialistas aconsejan y el arquitecto jefe escribe el plan, las tareas, los ADR y la tabla de **agente, modelo y riesgo** de cada tarea.
 4. `/aprobar plan NNN`: revisas la tabla de modelos y la apruebas.
-5. `/implementar NNN`: cada tarea la hace su agente con su modelo, luego pruebas y revisión. Las de riesgo alto llevan una segunda revisión con otro modelo.
+5. `/implementar NNN`: cada tarea la hace su agente con su modelo; pruebas y revisión según el riesgo, por tarea o por bloque. Las de riesgo alto llevan una segunda revisión con otro modelo.
 6. `/retro NNN`: propuestas de mejora del kit, que decides tú.
 
 ## Comandos de terminal
@@ -32,7 +32,7 @@ forge (terminal) ──> Claude Code con tu suscripción
 | `forge init` | Crea tu configuración (`~/.config/forge/config.toml`) |
 | `forge new <tipo> <nombre>` | Proyecto nuevo con su plantilla |
 | `forge adopt <tipo>` | Añade Forge a un repo que ya existe |
-| `forge run [--model M]` | Lanza Claude Code con el entorno del proyecto; se niega si hay clave de API |
+| `forge run [--model M]` | Lanza Claude Code con el entorno del proyecto (en un proyecto, sesión principal en Sonnet salvo `--model`); se niega si hay clave de API |
 | `forge sync` | Regenera `.claude/` y `.mcp.json` desde el kit |
 | `forge model list` | Qué modelo usa cada agente |
 | `forge model set <agente> <nivel\|modelo>` | Cambia un agente en este proyecto |

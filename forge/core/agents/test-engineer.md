@@ -1,6 +1,6 @@
 ---
 name: test-engineer
-description: Ingeniero de pruebas. Úsalo en /implementar después de cada tarea para comprobar con pruebas los criterios de aceptación, y antes de cerrar una spec para la verificación final.
+description: Ingeniero de pruebas. Úsalo en /implementar (al cerrar cada bloque y en cada tarea de riesgo alto) para comprobar con pruebas los criterios de aceptación, y antes de cerrar una spec para la verificación final.
 nivel: general
 color: yellow
 ---

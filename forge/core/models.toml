@@ -21,6 +21,8 @@ rapido = "Tareas mecánicas: renombrar, plantillas, formateo, resúmenes cortos"
 razonamiento = "opus"
 general = "sonnet"
 rapido = "haiku"
+# Sesión principal en `forge run` dentro de un proyecto (no es un nivel de agente).
+orquestador = "sonnet"
 
 # Otras herramientas de terminal (sin probar todavía). Cuando cambies de herramienta,
 # rellena aquí sus nombres de modelo y escribe su adaptador en `forge sync`.

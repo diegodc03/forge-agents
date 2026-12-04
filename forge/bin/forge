@@ -720,6 +720,9 @@ def cmd_run(a, extra):
                 autorizar(sid, entrada, proyecto)
                 env[var] = b.descifrar(sid)
                 expuestos.append(sid)
+    modelo = a.model
+    if not modelo and raiz and not any(x == "--model" or x.startswith("--model=") for x in extra):
+        modelo = mapa_modelos()[1].get("orquestador")
     p = proyecto.get("proyecto", {})
     print("─" * 60)
     print(f" Forge {VERSION} · perfil {pnombre} · suscripción de Claude (sin API)")
@@ -728,11 +731,11 @@ def cmd_run(a, extra):
         print(f" MCP: {', '.join(proyecto.get('mcp', {}).get('servidores', [])) or 'ninguno'}")
     else:
         print(" Fuera de un proyecto de Forge: sesión normal de Claude Code")
-    print(f" Modelo principal: {a.model or 'el de /model'}")
+    print(f" Modelo principal: {modelo or 'el de /model'}")
     if expuestos:
         print(f" Secretos en el proceso (protegidos por hooks): {', '.join(expuestos)}")
     print("─" * 60)
-    args = ["claude"] + (["--model", a.model] if a.model else []) + extra
+    args = ["claude"] + (["--model", modelo] if modelo else []) + extra
     os.execvpe("claude", args, env)
 
 
@@ -1223,7 +1226,7 @@ def main():
 
     s = sub.add_parser("run", help="lanzar Claude Code con el entorno de Forge",
                        description="Todo lo que vaya tras `--` se pasa a claude.")
-    s.add_argument("--model", help="modelo de la sesión principal (p. ej. opus, sonnet)")
+    s.add_argument("--model", help="modelo de la sesión principal (por defecto en un proyecto: sonnet)")
     s.add_argument("--perfil")
     s.add_argument("--sin-sync", action="store_true", help="no regenerar antes de lanzar")
     s.add_argument("--permitir-api", action="store_true", help="permitir claves de API (no recomendado)")
