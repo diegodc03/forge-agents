@@ -23,7 +23,7 @@ Todo trabajo no trivial sigue este orden. Cada paso deja un archivo en `specs/<N
 3. `/plan` crea `plan.md` y `tasks.md`: arquitectura, decisiones (ADR), y qué agente y qué modelo hace cada tarea.
 4. **Puerta 2:** el usuario aprueba el plan con `/aprobar plan <nombre>`.
 5. `/implementar` ejecuta las tareas una a una: agente asignado, pruebas, revisión.
-6. `/retro` propone mejoras al kit. No las aplica.
+6. `/retro` actualiza `docs/MAPA.md` y propone mejoras al kit, sin aplicarlas.
 
 Nadie salta una puerta. Si la spec o el plan cambian de forma relevante, vuelven a estado borrador y necesitan nueva aprobación.
 
@@ -46,11 +46,16 @@ Lenguaje, framework, librerías y estructura del código los decide el arquitect
 - Si el usuario no eligió algo (paleta, estructura, librería), se usa el valor por defecto del kit o del tipo de proyecto.
 - Todo valor por defecto aplicado se anota en la spec, en la sección "Supuestos", para que el usuario lo confirme o lo cambie en la puerta 1.
 
+## Memoria del proyecto
+
+- `docs/MAPA.md` (60 líneas como máximo) dice qué hay en cada carpeta, los comandos y las trampas. Se lee antes de explorar.
+- La memoria de cada agente guarda solo errores repetidos y convenciones, en pocas líneas. Nunca secretos ni datos personales.
+
 ## Modelos
 
 - Cada agente tiene un nivel: `razonamiento`, `general` o `rapido`. El archivo de modelos de Forge traduce cada nivel al modelo concreto de la herramienta.
 - El arquitecto jefe propone en `plan.md` el agente y el modelo de cada tarea, con su motivo. Esa tabla manda tras la aprobación.
-- Nadie cambia la tabla de modelos de un plan aprobado sin preguntar al usuario.
+- Nadie cambia la tabla de modelos de un plan aprobado sin preguntar al usuario. Única excepción: si una tarea con `haiku` falla pruebas o revisión, se repite con `sonnet` y se avisa.
 - Criterio: el nivel más bajo que resuelva bien la tarea. Las suscripciones tienen cupo.
 
 ## Secretos

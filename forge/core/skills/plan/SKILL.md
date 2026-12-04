@@ -23,4 +23,6 @@ Spec: $ARGUMENTS
 7. Pregunta si quiere cambiar alguna fila (por ejemplo, "la tarea 3 con opus"). Aplica los cambios en `plan.md` y `tasks.md`.
 8. Recuerda que el plan está en borrador y se aprueba con `/aprobar plan <carpeta>`.
 
+Recomienda hacer `/clear` antes de `/implementar`.
+
 No implementes nada en este paso.
