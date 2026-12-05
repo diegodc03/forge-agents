@@ -20,6 +20,10 @@ Qué se va a construir y cómo, en un párrafo. Por qué esta opción y no las o
 
 Nivel máximo que necesita este plan: 0 | 1 | 2. Pasos de nivel 2 y cómo se revierten.
 
+## Tamaño y paradas
+
+Tamaño: pequeño | mediano | grande. Tareas: N. Tiempo aproximado: N a M minutos. Paradas: ninguna, o cuáles y por qué.
+
 ## Agentes y modelos
 
 | Tarea | Agente | Modelo | Riesgo | Segunda revisión | Motivo |

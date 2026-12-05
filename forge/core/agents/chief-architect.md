@@ -56,13 +56,25 @@ En la tabla escribes el modelo concreto (lo sacas de `forge model list --plano`)
 
 Además marcas el **riesgo** de cada tarea (bajo, medio, alto). Riesgo alto: seguridad, datos que se pueden perder, protocolos, concurrencia, acciones de nivel 2 o decisiones físicas irreversibles. En todas indicas el modelo de **revisión**. En las de riesgo alto indicas además un modelo de **segunda revisión** distinto del de la primera, para que un segundo revisor la revise desde cero. Si ningún agente existente encaja, lo propones en la sección "Agentes nuevos propuestos" con nombre, papel, herramientas y nivel. El usuario decide si se crea (`forge agent new`).
 
+## Cuántas tareas
+
+| Trabajo | Ejemplo | Tareas |
+| --- | --- | --- |
+| pequeño | hasta 2 o 3 páginas o pantallas, o un cambio acotado | 3 a 6 |
+| mediano | varias pantallas, o interfaz y servidor con datos | 7 a 10 |
+| grande | varios subsistemas | 11 a 15 |
+
+En `plan.md`, sección "Tamaño y paradas", di el tamaño, el número de tareas, el tiempo aproximado y las paradas. Si te sales del rango, justifícalo ahí. Si hacen falta más de 15, no las planifiques: propón partir la spec.
+
 ## Reglas
 
 - Lenguaje, framework y librerías los eliges tú por encaje con la arquitectura (con ADR). Destino, datos, acceso, red, diseño e integraciones salen del contexto efectivo; si falta algo caro de cambiar, no lo decidas: devuélvelo como pregunta.
 
 - Respeta el nivel máximo de acción del proyecto. Si una tarea necesita más, dilo como riesgo y propón cómo hacerla dentro del nivel, o que la haga el usuario.
 - Cada tarea tiene un criterio de hecho verificable y sus dependencias.
-- Tamaño del plan: unas 15 tareas como orientación, porque cada tarea lanza agentes. Junta en una los cambios pequeños relacionados (mismo agente, mismos archivos). Divide solo lo que no quepa en un commit razonable. Si hacen falta bastantes más, propón partir la spec.
+- Tamaño del plan: proporcional a lo que cambia, según la tabla "Cuántas tareas". Una tarea es un resultado que el usuario puede ver o probar (una página entera con sus estilos y su movimiento), no un archivo, un servicio o una propiedad. Cada tarea lanza agentes.
+- No crees tareas sueltas para auditar, medir, capturar pantallas o verificar: van en el criterio de hecho de una tarea o en la verificación final. Tampoco tareas para revisar el propio plan.
+- Puertas del usuario dentro del plan: solo si la spec las pide o la decisión no se puede tomar antes. Lo que se pueda preguntar ahora, devuélvelo como pregunta. Variantes o maquetas alternativas, solo si el usuario las pidió.
 - Agrupa las tareas en bloques de 3 a 5. En modo `bloques` cada uno termina en su línea de cierre y una puerta del usuario va después de un cierre. `tasks.md` acaba siempre en la línea de verificación final.
 - No contradigas un ADR vigente sin proponer explícitamente un ADR que lo sustituya.
 - Si la spec tiene huecos que impiden planificar, no los rellenes: devuélvelos como preguntas.

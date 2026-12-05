@@ -72,8 +72,7 @@ Dentro de Claude Code:
 /spec Lista de la compra compartida que funcione sin conexión
 /aprobar spec 001
 /plan 001
-/aprobar plan 001
-/implementar 001
+/aprobar plan 001        # arranca /implementar solo
 ```
 
 Para un repo que ya existe (por ejemplo la app de culling o el cuaderno del coche): `cd` al repo y `forge adopt desarrollo`.

@@ -29,7 +29,7 @@ forge (terminal) ──> Claude Code con tu suscripción
 1. `/spec <idea>`: se escribe qué y por qué, con supuestos y preguntas.
 2. `/aprobar spec NNN`: la apruebas tú.
 3. `/plan NNN`: los especialistas aconsejan y el arquitecto jefe escribe el plan y la tabla de **agente, modelo y riesgo** de cada tarea.
-4. `/aprobar plan NNN`: revisas y apruebas.
+4. `/aprobar plan NNN`: revisas y apruebas; la implementación arranca sola.
 5. `/implementar NNN`: cada tarea la hace su agente con su modelo y sus pruebas unitarias; el tester y el revisor pasan según el [modo de verificación](#modo-de-verificación) (por defecto, una vez al final).
 6. `/retro NNN`: propuestas de mejora del kit; decides tú.
 
@@ -51,8 +51,18 @@ Dentro de Claude Code, la primera vez `/arranque`; después, el [flujo de trabaj
 | Abrir la sesión con otro modelo | `forge run --model opus` (por defecto, Sonnet) |
 | Ver o cambiar modelos de los agentes | `forge model list`, `forge model set <agente> <nivel\|modelo>` |
 | Ver preferencias del proyecto | `forge pref list` |
-| Gastar menos sesión | `/clear` entre `/spec`, `/plan` e `/implementar`, y cada bloque de 3 a 5 tareas |
+| Gastar menos sesión | `/clear` después de `/spec` y al terminar una implementación |
+| Aprobar un plan sin que arranque | `/aprobar plan 001 sin arrancar` |
+| Retomar tras un corte | `/implementar 001` |
 | Comprobar que todo está bien | `forge doctor` |
+
+### Aprobar y dejarlo trabajando
+
+`/plan` te enseña antes de aprobar las tareas, el tiempo aproximado (2 a 5 minutos por tarea más 5 a 20 de verificación final) y las paradas previstas. Al aprobar, trabaja hasta el final con dos agentes a la vez como máximo. Una tarea que falla dos veces queda bloqueada con su motivo y sigue con las que no dependan de ella.
+
+Solo para si hace falta tu aprobación (cambios reales o difíciles de deshacer, `push`), si el plan tenía una puerta tuya, si Claude Code pide un permiso o si se agota la sesión. Para menos permisos, usa el modo automático (`Shift+Tab`).
+
+Tamaño de los planes: pequeño (2 o 3 páginas) 3 a 6 tareas; mediano 7 a 10; grande hasta 15.
 
 ### Modo de verificación
 
@@ -60,7 +70,7 @@ Decide cuándo pasan `test-engineer` y `reviewer`.
 
 | Modo | Cuándo pasan |
 | --- | --- |
-| `ninguna` | Solo si los pides; antes de una tarea de riesgo alto te avisa |
+| `ninguna` | Solo si los pides; antes de aprobar te dice qué tareas de riesgo alto van sin revisión |
 | `final` (por defecto) | Una vez al final; las tareas de riesgo alto se revisan en el momento |
 | `bloques` | En tareas de riesgo medio y alto, y al cerrar cada bloque |
 | `tarea` | Revisión en cada tarea |
@@ -80,7 +90,9 @@ Decide cuándo pasan `test-engineer` y `reviewer`.
 
 ### 2026-12-05
 - **Modo de verificación** (`ninguna`, `final`, `bloques`, `tarea`); por defecto `final`. Se pregunta en `/arranque`.
-- **Menos agentes:** planes de unas 15 tareas en bloques de 3 a 5; aviso antes de tener más de dos agentes a la vez.
+- **Sin interrupciones:** aprobar el plan arranca la implementación, con estimación de tiempo y paradas por adelantado.
+- **Planes proporcionados:** 3 a 6 tareas en trabajos pequeños, 15 como máximo; sin tareas sueltas de auditoría o verificación.
+- **Menos agentes:** tareas en bloques y dos agentes a la vez como máximo.
 - **Orquestador en Sonnet** al usar `forge run` en un proyecto (`orquestador` en `forge/core/models.toml`).
 - **Lecturas cortas:** fichas y extractos en vez de documentos grandes; reglas comunes una sola vez en `tasks.md`.
 - **Commits sin firma de IA** en proyectos Forge (`attribution` vacío en los ajustes).

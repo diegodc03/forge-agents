@@ -21,7 +21,7 @@ forge (terminal) ──> Claude Code con tu suscripción
 1. `/spec <idea>`: el spec-writer escribe qué y por qué, con supuestos y preguntas.
 2. `/aprobar spec NNN`: la abres tú.
 3. `/plan NNN`: los especialistas aconsejan y el arquitecto jefe escribe el plan, las tareas, los ADR y la tabla de **agente, modelo y riesgo** de cada tarea.
-4. `/aprobar plan NNN`: revisas la tabla de modelos y la apruebas.
+4. `/aprobar plan NNN`: revisas tareas, modelos, tiempo y paradas; al aprobar arranca la implementación sola.
 5. `/implementar NNN`: cada tarea la hace su agente con su modelo y sus pruebas unitarias. `test-engineer` y `reviewer` pasan según la preferencia `verificacion`: `ninguna`, `final` (por defecto), `bloques` o `tarea`. En `final`, las tareas de riesgo alto se revisan en el momento, con una segunda revisión de otro modelo. Se cambia con `forge pref set verificacion <modo>` o, una vez, `/implementar NNN <modo>`.
 6. `/retro NNN`: propuestas de mejora del kit, que decides tú.
 

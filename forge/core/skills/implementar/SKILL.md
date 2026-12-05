@@ -6,6 +6,8 @@ argument-hint: "<NNN-nombre> [T<n>] [ninguna|final|bloques|tarea]"
 
 # /implementar: ejecutar un plan aprobado
 
+**Sin interrupciones:** una vez en marcha, trabaja hasta el final sin pedir confirmaciones ni proponer pausas. Solo paras para: una acción que requiera aprobación o supere el nivel permitido, algo de "Preguntar siempre antes de" (`.forge/perfil-efectivo.md`), una puerta del usuario que ya figure en el plan aprobado, o el límite de la sesión.
+
 Argumentos: $ARGUMENTS
 
 1. Abre `specs/<carpeta>/plan.md`. Si su estado no es `aprobada`, dilo y para.
@@ -23,20 +25,21 @@ Argumentos: $ARGUMENTS
    1. Delega en el **agente** de la tarea, pasando como modelo de la invocación el **modelo** indicado en la tarea. Pégale el texto de esa tarea y las reglas comunes (no el `tasks.md` entero) y dile que lea `docs/MAPA.md` si existe y lo que indica **Leer:**; si cita una sección, que la localice con Grep y lea solo ese tramo. El resto solo si le hace falta. Los desarrolladores escriben sus pruebas unitarias.
    2. Ejecuta tú el comando del criterio de hecho.
    3. Pasa **test-engineer** y **reviewer** solo cuando lo diga el modo. La revisión usa el modelo de **Revisión:**.
-   4. Si la tarea es de **riesgo alto** y se revisa (modos `final`, `bloques` y `tarea`), delega otra vez en **reviewer** como segunda opinión, con el modelo de "Segunda revisión" y sin pasarle el primer veredicto. Si los dos veredictos no coinciden, muestra ambos al usuario y que decida. En modo `ninguna`, antes de ejecutar una tarea de riesgo alto avisa y pregunta si quiere revisarla.
-   5. Si falla el criterio de hecho, o el revisor dice `NO PASA`, o fallan las pruebas, devuelve los hallazgos al agente de la tarea. Si su modelo era `haiku`, desde el primer fallo repítela con `sonnet`, anótalo en la tarea y avisa al usuario. Como máximo dos vueltas; después, para y pregunta al usuario.
+   4. Si la tarea es de **riesgo alto** y se revisa (modos `final`, `bloques` y `tarea`), delega otra vez en **reviewer** como segunda opinión, con el modelo de "Segunda revisión" y sin pasarle el primer veredicto. Si los dos veredictos no coinciden, manda el más estricto.
+   5. Si falla el criterio de hecho, o el revisor dice `NO PASA`, o fallan las pruebas, devuelve los hallazgos al agente de la tarea. Si su modelo era `haiku`, desde el primer fallo repítela con `sonnet`, anótalo en la tarea y avisa al usuario. Como máximo dos vueltas; después, bloquéala (paso 5) y sigue.
    6. Si todo lo que toca en este modo pasa, marca la tarea como `- [x]` con la fecha y haz un commit con mensaje `T<n>: <título>` (sin push y sin líneas `Co-Authored-By`; pide lo mismo a los agentes).
    - **Cierre de bloque, solo en modo `bloques`**, cuando todas sus tareas están hechas y antes de una puerta del usuario: **test-engineer** una vez si hay tareas de riesgo medio o alto, y **reviewer** una vez con el diff de sus commits si hay tareas de riesgo bajo, con el modelo de **Revisión:** más alto entre ellas. Marca la línea de cierre. En planes sin bloques, usa cada fase como bloque (o grupos de 4 tareas). En los demás modos, las líneas de cierre se marcan sin lanzar agentes.
-5. Salvo el paso de `haiku` a `sonnet`, si una tarea parece necesitar otro modelo u otro agente, no lo cambies: explícalo y pregunta. En planes sin **Revisión:** o **Leer:**, usa el modelo por defecto del revisor y pasa las rutas de spec, plan y ADR.
-6. Puedes lanzar en paralelo tareas independientes. Antes de tener **más de dos agentes a la vez**, pregunta al usuario: gasta el cupo de la sesión mucho más deprisa.
+5. **Tarea bloqueada:** márcala `- [!]` en `tasks.md` con el motivo en una línea y anótalo en `registro.md`. Si dejó cambios sin confirmar, apártalos solo en sus archivos (`git stash push -u -m "T<n> bloqueada" -- <archivos de la tarea>`). Sigue con las tareas que no dependan de ella, ni directa ni indirectamente. También se bloquea la que parezca necesitar otro modelo u otro agente: salvo el paso de `haiku` a `sonnet`, no los cambies. En planes sin **Revisión:** o **Leer:**, usa el modelo por defecto del revisor y pasa las rutas de spec, plan y ADR.
+6. Puedes lanzar en paralelo tareas independientes, con **dos agentes a la vez como máximo**.
 7. Si una tarea requiere una acción de nivel superior al permitido en `.forge/forge.toml`, para y explícalo.
 8. Al terminar todas las tareas del plan, según el modo:
    - `final`: **test-engineer** una vez contra los criterios de la spec y después **reviewer** una vez con el diff de todos los commits de la spec, con el modelo de **Revisión:** más alto del plan y las skills de revisión de las tareas. Si el plan pasa de unas 15 tareas o el diff es muy grande, un revisor por fase. Los fallos vuelven al agente de la tarea afectada (paso 4.5) y se repite solo la comprobación que falló.
    - `bloques`: cierra el último bloque y pide a **test-engineer** la verificación final.
    - `tarea`: pide a **test-engineer** la verificación final.
    - `ninguna`: di claramente que nada ha pasado por `test-engineer` ni `reviewer` y ofrece `/revisar <carpeta>`.
-   Marca la línea de verificación final y propone `/retro <carpeta>`.
+   Marca la línea de verificación final solo si no queda nada bloqueado.
+9. Cierra con un resumen: tareas hechas, bloqueadas (con motivo y cómo retomarlas), veredictos y lo que no se comprobó. Propón `/retro <carpeta>` y `/clear`.
 
 Informa al usuario de forma breve después de cada tarea: qué se hizo y el resultado del criterio de hecho; y los veredictos cuando los haya.
 
-Cada 3 a 5 tareas (un bloque) propón al usuario hacer `/clear`: el estado queda en `tasks.md` y se retoma con `/implementar`.
+Si la sesión se corta, el estado queda en `tasks.md` y se retoma con `/implementar`.
