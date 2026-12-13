@@ -47,7 +47,7 @@ esperar "agentes generados" '[ -f demo/.claude/agents/reviewer.md ] && [ -f demo
 esperar "solo agentes activos" '[ ! -f demo/.claude/agents/homelab-operator.md ]'
 esperar "reviewer con opus" 'grep -q "^model: opus$" demo/.claude/agents/reviewer.md'
 esperar "backend con sonnet" 'grep -q "^model: sonnet$" demo/.claude/agents/backend-dev.md'
-esperar "skills copiadas" '[ -f demo/.claude/skills/spec/SKILL.md ] && [ -f demo/.claude/skills/examen/SKILL.md ]'
+esperar "skills copiadas" '[ -f demo/.claude/skills/spec/SKILL.md ] && [ -f demo/.claude/skills/examen/SKILL.md ] && [ -f demo/.claude/skills/rapido/SKILL.md ]'
 esperar "hooks copiados" '[ -f demo/.claude/hooks/guard_secrets.py ]'
 esperar "prácticas y exámenes" '[ -f demo/.forge/practicas/seguridad.md ] && [ -d demo/.forge/evals/casos/sql-concatenada ]'
 python3 -c "import json;json.load(open('demo/.claude/settings.json'));json.load(open('demo/.mcp.json'))" && ok "JSON válidos" || mal "JSON válidos"

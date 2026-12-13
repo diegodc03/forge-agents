@@ -18,7 +18,7 @@ Forge separa **lo que hace el kit** (`forge/`), **quién eres tú** (`forge-perf
 forge (terminal) ──> Claude Code con tu suscripción
    │                   ├─ orquestador (sigue CLAUDE.md)
    │                   ├─ subagentes: arquitectos, devs, ui, tester, revisor, operador
-   │                   ├─ skills: /spec /aprobar /plan /implementar /revisar /retro /examen
+   │                   ├─ skills: /spec /aprobar /plan /implementar /revisar /retro /examen /rapido
    │                   └─ hooks: protección de secretos, niveles de acción, registro
    ├─ perfil  (forge-perfil)  ──> tus preferencias por defecto
    └─ bóveda  (forge-vault)   ──> catálogo + valores cifrados con age
@@ -54,6 +54,7 @@ Dentro de Claude Code, la primera vez `/arranque`; después, el [flujo de trabaj
 | Gastar menos sesión | `/clear` después de `/spec` y al terminar una implementación |
 | Aprobar un plan sin que arranque | `/aprobar plan 001 sin arrancar` |
 | Retomar tras un corte | `/implementar 001` |
+| Un cambio pequeño, de una sola tarea | `/rapido <qué quieres>` |
 | Comprobar que todo está bien | `forge doctor` |
 
 ### Aprobar y dejarlo trabajando
@@ -86,7 +87,36 @@ Decide cuándo pasan `test-engineer` y `reviewer`.
 - Las skills de diseño y animación viven en `~/.claude/skills`, fuera de este repo: en otro ordenador hay que instalarlas.
 - La clave age y los secretos no viajan con `git`.
 
+## Playwright y ahorro de tokens
+
+### Cómo se usa Playwright
+
+Playwright es un servidor MCP que Forge configura (`forge/core/mcp.toml`: `npx @playwright/mcp@latest`, sin secretos). No hay código propio de Playwright en Forge.
+
+- **Dónde está:** las plantillas `desarrollo` y `diseno` lo listan en `[mcp] servidores`; `forge sync` lo escribe en `.mcp.json` y `forge doctor` comprueba que exista `npx`. `servidor`, `hardware` y `documentacion` no lo llevan.
+- **Quién lo usa:** `frontend-dev` abre la pantalla y comprueba que se ve como se espera. La plantilla de diseño exige revisar con Playwright toda pantalla programada, contra `design/DESIGN.md`, los tokens y los estados de la spec (vacío, carga, error, éxito y texto largo).
+- **Qué no hace todavía:** `test-engineer` no genera tests E2E con `@playwright/test`; la comprobación es visual y la hace el agente, no es una batería repetible. `@latest` no fija la versión.
+
+### Cómo se gastan pocos tokens
+
+- **Modelo mínimo suficiente:** tres niveles (opus, sonnet, haiku) y se usa el más bajo que resuelva la tarea; haiku solo para lo mecánico, y si falla se repite con sonnet. El orquestador va en Sonnet.
+- **Menos agentes:** planes agrupados en bloques, revisión según el riesgo, `verificacion = final` por defecto y dos agentes en paralelo como máximo.
+- **Contexto acotado:** cada agente recibe solo el texto de su tarea y un campo **Leer:** con lo que necesita, y localiza con Grep el tramo exacto. `docs/MAPA.md` (60 líneas como máximo) evita explorar a ciegas.
+- **Skills a demanda:** el orquestador lee solo 1 o 2 skills de diseño por tarea, nunca la tabla entera.
+- **Context7 por CLI** en vez de MCP, para no cargar otro servidor en cada sesión.
+- **Sin interrupciones** tras aprobar el plan, plan proporcional al proyecto y `/rapido` para cambios pequeños sin spec ni plan.
+- **Memoria de agentes** limitada a errores repetidos y convenciones, en pocas líneas.
+
+### Mejoras pendientes (no aplicadas)
+
+1. Fijar la versión de `@playwright/mcp` y usar `--headless`.
+2. Indicar a `frontend-dev` y a la plantilla de diseño: snapshot de accesibilidad primero (texto, barato) y captura solo si hace falta.
+3. Que `test-engineer` genere tests `@playwright/test` ejecutables por comando: se ejecutan fuera del modelo y solo se lee la salida.
+
 ## Novedades
+
+### 2026-12-07
+- **`/rapido`:** cambios de una sola tarea sin spec ni plan. Antes de tocar nada dice si cabe; si no, enumera las tareas y propone `/spec`.
 
 ### 2026-12-05
 - **Modo de verificación** (`ninguna`, `final`, `bloques`, `tarea`); por defecto `final`. Se pregunta en `/arranque`.

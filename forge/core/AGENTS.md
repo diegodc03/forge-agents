@@ -25,6 +25,8 @@ Todo trabajo no trivial sigue este orden. Cada paso deja un archivo en `specs/<N
 5. `/implementar` ejecuta las tareas con su agente asignado; `test-engineer` y `reviewer` pasan según `verificacion` (por defecto una vez al final; el riesgo alto se revisa en el momento).
 6. `/retro` actualiza `docs/MAPA.md` y propone mejoras al kit, sin aplicarlas.
 
+**Vía corta:** para un cambio de una sola tarea, el usuario puede usar `/rapido`, sin spec ni plan. Solo lo invoca el usuario.
+
 Nadie salta una puerta. Si la spec o el plan cambian de forma relevante, vuelven a estado borrador y necesitan nueva aprobación.
 
 ## Contexto del usuario y decisiones

@@ -10,7 +10,7 @@ Sirve para cualquier tipo de proyecto: desarrollo, servidor, hardware, diseño o
 forge (terminal) ──> Claude Code con tu suscripción
    │                   ├─ orquestador (sesión principal, sigue CLAUDE.md)
    │                   ├─ subagentes: arquitectos, devs, ui, tester, revisor, operador
-   │                   ├─ skills: /spec /aprobar /plan /implementar /revisar /retro /examen /modelos
+   │                   ├─ skills: /spec /aprobar /plan /implementar /revisar /retro /examen /modelos /rapido
    │                   └─ hooks: protección de secretos, niveles de acción, registro
    ├─ bóveda (age): catálogo de lo que tienes + valores cifrados
    └─ .mcp.json: Playwright, Context7, Figma, Home Assistant, ESP-IDF, FreeCAD...
