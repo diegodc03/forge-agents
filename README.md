@@ -96,7 +96,8 @@ Playwright es un servidor MCP que Forge configura (`forge/core/mcp.toml`: `npx @
 
 - **Dónde está:** las plantillas `desarrollo` y `diseno` lo listan en `[mcp] servidores`. `forge sync` lo escribe en `.mcp.json`, y `frontend-dev` y `test-engineer` lo usan porque su `tools:` incluye `mcp__playwright__*` (los demás agentes no lo ven). `forge doctor` comprueba que exista `npx`. `servidor`, `hardware` y `documentacion` no lo llevan.
 - **Quién lo usa:** `frontend-dev` y `test-engineer` pueden usarlo; `frontend-dev` abre la pantalla y comprueba que se ve como se espera. La plantilla de diseño exige revisar con Playwright toda pantalla programada, contra `design/DESIGN.md`, los tokens y los estados de la spec (vacío, carga, error, éxito y texto largo).
-- **Qué no hace todavía:** `test-engineer` tiene Playwright pero no genera tests E2E con `@playwright/test`; la comprobación es visual y la hace el agente, no es una batería repetible. `@latest` no fija la versión.
+- **Pruebas E2E:** si el proyecto tiene interfaz web, `test-engineer` escribe tests `@playwright/test` en `e2e/` (uno por flujo crítico de la spec), con `npm run e2e` como criterio de hecho. Se ejecutan por comando, sin gastar tokens al repetirlos. La comprobación visual con el MCP queda para explorar y para `frontend-dev`.
+- **Límite:** `@latest` no fija la versión del MCP.
 
 ### Cómo se gastan pocos tokens
 
@@ -118,13 +119,13 @@ Playwright es un servidor MCP que Forge configura (`forge/core/mcp.toml`: `npx @
 
 1. Fijar la versión de `@playwright/mcp` y usar `--headless`.
 2. Indicar a `frontend-dev` y a la plantilla de diseño: snapshot de accesibilidad primero (texto, barato) y captura solo si hace falta.
-3. Que `test-engineer` genere tests `@playwright/test` ejecutables por comando: se ejecutan fuera del modelo y solo se lee la salida.
 
 ## Novedades
 
 ### 2026-12-13
 - **Menos coste por agente:** `tools:` en todos los agentes, Playwright solo visible para `frontend-dev` y `test-engineer`, tareas agrupadas por agente, `SendMessage` en vez de relanzar y tareas mecánicas hechas por el orquestador.
 - **`forge arbol`:** árbol de archivos con líneas y símbolos en `.forge/arbol.md`, para buscar con pocos tokens.
+- **Tests E2E:** `test-engineer` escribe pruebas `@playwright/test` por flujo crítico en proyectos con interfaz web (nueva guía PR11).
 
 ### 2026-12-07
 - **`/rapido`:** cambios de una sola tarea sin spec ni plan. Antes de tocar nada dice si cabe; si no, enumera las tareas y propone `/spec`.

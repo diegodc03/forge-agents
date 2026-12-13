@@ -12,3 +12,4 @@ Lista de comprobación para test-engineer y reviewer. Cada punto se marca como c
 - PR8. Los dobles de prueba (mocks) no sustituyen justo lo que se quiere probar.
 - PR9. Las pruebas de integración usan datos y esquema reales del proyecto (por ejemplo, con contenedores), no una base de datos distinta a la de producción sin motivo.
 - PR10. El comando para ejecutar las pruebas está documentado y se ha ejecutado de verdad en esta tarea.
+- PR11. Si hay interfaz web, cada flujo crítico de la spec tiene una prueba E2E ejecutable por comando, con localizadores accesibles y sin esperas fijas.
