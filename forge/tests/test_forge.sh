@@ -52,6 +52,10 @@ esperar "hooks copiados" '[ -f demo/.claude/hooks/guard_secrets.py ]'
 esperar "prácticas y exámenes" '[ -f demo/.forge/practicas/seguridad.md ] && [ -d demo/.forge/evals/casos/sql-concatenada ]'
 python3 -c "import json;json.load(open('demo/.claude/settings.json'));json.load(open('demo/.mcp.json'))" && ok "JSON válidos" || mal "JSON válidos"
 esperar "mcp playwright" 'grep -q "@playwright/mcp@latest" demo/.mcp.json'
+esperar "agentes con playwright lo permiten" 'grep -q "mcp__playwright__" demo/.claude/agents/frontend-dev.md'
+esperar "agentes con tools" '! grep -L "^tools:" demo/.claude/agents/*.md | grep -q .'
+esperar "árbol generado" '[ -s demo/.forge/arbol.md ] && grep -q "^## " demo/.forge/arbol.md'
+esperar "árbol fuera de git" 'grep -q "^.forge/arbol.md$" demo/.gitignore'
 esperar "design por defecto" '[ -f demo/design/tokens.css ]'
 forge new servidor demo >/dev/null 2>&1 && mal "no pisa carpeta existente" || ok "no pisa carpeta existente"
 

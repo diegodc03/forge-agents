@@ -50,6 +50,7 @@ Lenguaje, framework, librerías y estructura del código los decide el arquitect
 
 ## Memoria del proyecto
 
+- `.forge/arbol.md` (lo genera `forge arbol`; no se edita) lista cada carpeta con sus archivos, líneas y símbolos. Se lee **antes** de Grep o Glob; para una funcionalidad nueva, se busca ahí la carpeta con archivos parecidos y se sigue su patrón.
 - `docs/MAPA.md` (60 líneas como máximo) dice qué hay en cada carpeta, los comandos y las trampas. Se lee antes de explorar.
 - La memoria de cada agente guarda solo errores repetidos y convenciones, en pocas líneas. Nunca secretos ni datos personales.
 
@@ -59,6 +60,7 @@ Lenguaje, framework, librerías y estructura del código los decide el arquitect
 - El arquitecto jefe propone en `plan.md` el agente y el modelo de cada tarea, con su motivo. Esa tabla manda tras la aprobación.
 - Nadie cambia la tabla de modelos de un plan aprobado sin preguntar al usuario. Única excepción: si una tarea con `haiku` falla pruebas o revisión, se repite con `sonnet` y se avisa.
 - Criterio: el nivel más bajo que resuelva bien la tarea. Las suscripciones tienen cupo.
+- **Lanzar un agente cuesta**, aunque no haga nada: sus herramientas y reglas van en cada arranque. Por eso se agrupan tareas en una sola delegación, se continúa con `SendMessage` en vez de lanzar otro, y las tareas mecánicas de un archivo las hace el propio orquestador (`Agente: orquestador`).
 
 ## Secretos
 

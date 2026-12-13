@@ -34,6 +34,7 @@ forge (terminal) ──> Claude Code con tu suscripción
 | `forge adopt <tipo>` | Añade Forge a un repo que ya existe |
 | `forge run [--model M]` | Lanza Claude Code con el entorno del proyecto (en un proyecto, sesión principal en Sonnet salvo `--model`); se niega si hay clave de API |
 | `forge sync` | Regenera `.claude/` y `.mcp.json` desde el kit |
+| `forge arbol` | Regenera `.forge/arbol.md`: carpetas, archivos, líneas y símbolos, para buscar barato (también lo hace `forge sync`) |
 | `forge model list` | Qué modelo usa cada agente |
 | `forge model set <agente> <nivel\|modelo>` | Cambia un agente en este proyecto |
 | `forge model nivel <nivel> <modelo>` | Cambia un nivel en todos tus proyectos |

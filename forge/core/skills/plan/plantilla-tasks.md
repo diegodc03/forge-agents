@@ -1,6 +1,6 @@
 # Tareas NNN: título
 
-Cada tarea: agente, modelo, riesgo, dependencias y criterio de hecho verificable. El orquestador las ejecuta en orden. Las de riesgo alto llevan segunda revisión con otro modelo. **Leer** dice qué necesita abrir el agente. Cuándo pasan `test-engineer` y `reviewer` lo decide el modo de verificación.
+Cada tarea: agente (o `orquestador` si es mecánica: un solo archivo corto, sin decisiones, como renombrar, una plantilla o un ajuste de configuración; no necesita modelo ni revisión), modelo, riesgo, dependencias y criterio de hecho verificable. El orquestador las ejecuta en orden. Las de riesgo alto llevan segunda revisión con otro modelo. **Leer** dice qué necesita abrir el agente. Cuándo pasan `test-engineer` y `reviewer` lo decide el modo de verificación.
 
 Reglas comunes: ... (una sola vez; las tareas no las repiten)
 

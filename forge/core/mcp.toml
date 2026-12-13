@@ -15,12 +15,17 @@
 #                      Menos protegido: lo frenan los hooks, pero existe en el proceso.
 #   requiere    programas que deben estar instalados (lo comprueba forge doctor)
 #   pendiente   true = aún no evaluado; forge sync lo ignora
+#   solo_agentes  lista de agentes que cargan este MCP. No va al .mcp.json: forge sync lo
+#               define dentro de esos agentes, así la sesión principal y los demás no
+#               pagan sus herramientas en cada arranque (solo para MCP sin secretos).
+#               Ojo: Claude Code solo carga estos MCP internos si confías en la carpeta
+#               del proyecto, y la sesión principal no los tiene. Playwright NO lo usa por esto
 
 [playwright]
 descripcion = "Navegador para probar y revisar interfaces"
 tipo = "stdio"
 comando = "npx"
-args = ["@playwright/mcp@latest"]
+args = ["-y", "@playwright/mcp@latest"]
 requiere = ["npx"]
 
 [context7]

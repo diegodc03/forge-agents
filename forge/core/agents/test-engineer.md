@@ -1,6 +1,7 @@
 ---
 name: test-engineer
 description: Ingeniero de pruebas. Úsalo en /implementar cuando lo indique el modo de verificación, para comprobar con pruebas los criterios de aceptación.
+tools: Read, Grep, Glob, Write, Edit, Bash, mcp__playwright__*
 nivel: general
 color: yellow
 ---

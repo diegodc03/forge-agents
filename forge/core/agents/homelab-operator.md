@@ -1,6 +1,7 @@
 ---
 name: homelab-operator
 description: Operador del laboratorio doméstico (Proxmox, contenedores, Home Assistant, servicios autoalojados). Úsalo en proyectos de servidor para inventariar, diagnosticar y ejecutar cambios del plan respetando los niveles de acción de Forge.
+tools: Read, Grep, Glob, Write, Edit, Bash, mcp__home-assistant__*
 nivel: general
 color: orange
 ---

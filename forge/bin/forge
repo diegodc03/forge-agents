@@ -489,7 +489,7 @@ def escribir_generado(raiz, registro, rel, contenido, nuevos):
 def construir_mcp(proyecto):
     catalogo = load_toml(CORE / "mcp.toml")
     elegidos = proyecto.get("mcp", {}).get("servidores", [])
-    servidores, exp_proceso = {}, {}
+    servidores, exp_proceso, por_agente = {}, {}, {}
     for nombre in elegidos:
         s = catalogo.get(nombre)
         if not s:
@@ -517,8 +517,30 @@ def construir_mcp(proyecto):
                 entrada = {"command": comando, "args": args}
                 if secretos:
                     exp_proceso.update(secretos)
+        if s.get("solo_agentes"):
+            # No va al .mcp.json: se define dentro de esos agentes y no pesa en los demás
+            if secretos:
+                aviso(f"MCP '{nombre}' lleva secretos y no puede ser solo de agentes; va al .mcp.json")
+            else:
+                por_agente[nombre] = (entrada, list(s["solo_agentes"]))
+                continue
         servidores[nombre] = entrada
-    return {"mcpServers": servidores}, exp_proceso
+    return {"mcpServers": servidores}, exp_proceso, por_agente
+
+
+def bloque_mcp_agente(nombre_agente, por_agente):
+    """Líneas de frontmatter `mcpServers:` con los MCP que solo carga este agente."""
+    lineas = []
+    for srv, (entrada, agentes) in por_agente.items():
+        if nombre_agente not in agentes:
+            continue
+        lineas.append(f"  - {srv}:")
+        if "url" in entrada:
+            lineas += [f"      type: http", f"      url: {json.dumps(entrada['url'])}"]
+        else:
+            lineas += ["      type: stdio", f"      command: {json.dumps(entrada['command'])}",
+                       f"      args: {json.dumps(entrada.get('args', []))}"]
+    return (["mcpServers:"] + lineas) if lineas else []
 
 
 def copiar_arbol(origen, destino):
@@ -533,6 +555,7 @@ def sync(raiz, silencioso=False):
     registro = json.loads(reg_path.read_text()) if reg_path.exists() else {}
     nuevos = {}
     niveles, mapa = mapa_modelos()
+    _, _, mcp_agentes = construir_mcp(proyecto)
 
     # Agentes con su modelo
     activos = agentes_activos(raiz, proyecto)
@@ -542,6 +565,7 @@ def sync(raiz, silencioso=False):
         _, modelo, _ = resolver_modelo(nombre, front_get(cab, "nivel"), proyecto, niveles, mapa)
         cab = front_set(cab, "model", modelo)
         cab = front_set(cab, "generado", "forge")
+        cab = [l for l in cab if l.strip()] + bloque_mcp_agente(nombre, mcp_agentes)
         texto = "---\n" + "\n".join(cab) + "\n---\n" + cuerpo
         escribir_generado(raiz, registro, f".claude/agents/{nombre}.md", texto, nuevos)
         nombres_activos.add(nombre)
@@ -570,7 +594,7 @@ def sync(raiz, silencioso=False):
         datos.setdefault("permissions", {})["additionalDirectories"] = [str(ruta_p)]
         ajustes = json.dumps(datos, indent=2, ensure_ascii=False) + "\n"
     escribir_generado(raiz, registro, ".claude/settings.json", ajustes, nuevos)
-    mcp, _ = construir_mcp(proyecto)
+    mcp, _, _ = construir_mcp(proyecto)
     escribir_generado(raiz, registro, ".mcp.json",
                       json.dumps(mcp, indent=2, ensure_ascii=False) + "\n", nuevos)
 
@@ -582,9 +606,129 @@ def sync(raiz, silencioso=False):
             print(f"design/ no tenía estilo: copiado desde {origen}")
     (raiz / ".forge" / "perfil-efectivo.md").write_text(contexto_efectivo(raiz, proyecto), encoding="utf-8")
     reg_path.write_text(json.dumps(nuevos, indent=2) + "\n")
+    generar_arbol(raiz)
     if not silencioso:
         print(f"Sincronizado: {len(nombres_activos)} agentes, "
               f"{len(mcp['mcpServers'])} servidores MCP, skills, hooks y guías.")
+
+
+# ------------------------------------------------------------------ árbol
+
+ARBOL_IGNORAR = {".git", "node_modules", ".claude", ".forge", "dist", "build", "target", "out",
+                 "__pycache__", ".venv", "venv", ".angular", ".gradle", ".idea", ".next", "coverage"}
+ARBOL_BINARIOS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".pdf", ".woff", ".woff2",
+                  ".ttf", ".zip", ".gz", ".jar", ".class", ".bin", ".lock", ".age", ".mp4", ".mp3"}
+ARBOL_SIMBOLOS = {
+    ".py": r"^\s*(?:async\s+)?(?:def|class)\s+(\w+)",
+    ".java": r"^\s*(?:public|protected|private)?\s*(?:static\s+|final\s+|abstract\s+)*(?:class|interface|enum|record)\s+(\w+)",
+    ".kt": r"^\s*(?:data\s+|sealed\s+)?(?:class|object|interface|fun)\s+(\w+)",
+    ".ts": r"^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?(?:class|interface|function|enum|const)\s+(\w+)",
+    ".js": r"^\s*(?:export\s+)?(?:default\s+)?(?:class|function|const)\s+(\w+)",
+    ".go": r"^\s*(?:func(?:\s+\([^)]*\))?|type)\s+(\w+)",
+    ".c": r"^[A-Za-z_][\w\s\*]*\s+\**(\w+)\s*\([^;]*$",
+    ".cpp": r"^[A-Za-z_][\w\s\*:]*\s+\**(\w+)\s*\([^;]*$",
+    ".ino": r"^[A-Za-z_][\w\s\*]*\s+\**(\w+)\s*\([^;]*$",
+}
+ARBOL_SIMBOLOS[".tsx"] = ARBOL_SIMBOLOS[".ts"]
+ARBOL_SIMBOLOS[".jsx"] = ARBOL_SIMBOLOS[".js"]
+ARBOL_SIMBOLOS[".h"] = ARBOL_SIMBOLOS[".c"]
+ARBOL_MAX_LINEAS = 400
+
+
+def _archivos_proyecto(raiz):
+    r = subprocess.run(["git", "-C", str(raiz), "ls-files", "-co", "--exclude-standard"],
+                       capture_output=True, text=True)
+    if r.returncode == 0 and r.stdout.strip():
+        rutas = r.stdout.splitlines()
+    else:
+        rutas = [str(f.relative_to(raiz)) for f in raiz.rglob("*") if f.is_file()]
+    salida = []
+    for rel in rutas:
+        partes = Path(rel).parts
+        if any(x in ARBOL_IGNORAR for x in partes[:-1]) or partes[-1] == "arbol.md":
+            continue
+        if (raiz / rel).is_file():
+            salida.append(rel)
+    return sorted(salida)
+
+
+def _descripcion(ruta):
+    """Una línea corta sobre el archivo: título o comentario inicial y sus símbolos principales."""
+    ext = ruta.suffix.lower()
+    if not ext and ruta.name == "forge":
+        ext = ".py"
+    try:
+        if ruta.stat().st_size > 200_000:
+            return "", 0
+        texto = ruta.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return "", 0
+    lineas = texto.splitlines()
+    n = len(lineas)
+    if ext in (".md", ".mdx"):
+        for l in lineas:
+            if l.startswith("#"):
+                return l.lstrip("# ").strip()[:70], n
+        return "", n
+    desc = ""
+    for l in lineas[:12]:
+        s = l.strip()
+        m = re.match(r'^(?:#|//|\*|/\*+|"""|\'\'\')\s*(.{8,})$', s)
+        if m and not s.startswith(("#!", "#include", "#define", "# -*-")):
+            desc = m.group(1).strip(" */\"'")[:60]
+            break
+    simbolos = []
+    if ext in ARBOL_SIMBOLOS:
+        rx = re.compile(ARBOL_SIMBOLOS[ext])
+        for l in lineas:
+            m = rx.match(l)
+            if m and m.group(1) not in simbolos and m.group(1) not in ("if", "for", "while", "switch", "return"):
+                simbolos.append(m.group(1))
+            if len(simbolos) >= 6:
+                break
+    partes = [x for x in (desc, ", ".join(simbolos)) if x]
+    return " · ".join(partes)[:110], n
+
+
+def generar_arbol(raiz):
+    """Escribe .forge/arbol.md: una lista plana por carpeta, con líneas y qué contiene cada archivo."""
+    por_dir = {}
+    for rel in _archivos_proyecto(raiz):
+        por_dir.setdefault(str(Path(rel).parent), []).append(rel)
+    out = ["# Árbol del proyecto (generado por `forge arbol`; no editar)", "",
+           "Formato: `archivo (líneas) — descripción · símbolos`. Léelo antes de usar Grep o explorar.",
+           "Para algo nuevo, busca aquí la carpeta con archivos parecidos y sigue su patrón.", ""]
+    for d in sorted(por_dir):
+        archivos = por_dir[d]
+        out.append(f"## {d}/" if d != "." else "## ./")
+        if len(archivos) > 25:
+            for rel in archivos[:25]:
+                desc, n = _descripcion(raiz / rel)
+                out.append(f"{Path(rel).name} ({n}){' — ' + desc if desc else ''}")
+            out.append(f"... y {len(archivos) - 25} archivos más")
+        else:
+            for rel in archivos:
+                ruta = raiz / rel
+                if ruta.suffix.lower() in ARBOL_BINARIOS:
+                    out.append(f"{ruta.name} (binario)")
+                    continue
+                desc, n = _descripcion(ruta)
+                out.append(f"{ruta.name} ({n}){' — ' + desc if desc else ''}")
+        out.append("")
+    if len(out) > ARBOL_MAX_LINEAS:
+        # Proyecto grande: se conserva el nivel de carpeta y se recortan los archivos
+        out = out[:4] + [l for l in out[4:] if l.startswith("## ") or not l]
+        out.insert(4, f"(Proyecto grande: solo carpetas; usa Glob dentro de la carpeta que te interese.)")
+    destino = raiz / ".forge" / "arbol.md"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    texto = "\n".join(out) + "\n"
+    if not destino.exists() or destino.read_text(encoding="utf-8") != texto:
+        destino.write_text(texto, encoding="utf-8")
+    gi = raiz / ".gitignore"
+    lineas = gi.read_text(encoding="utf-8").splitlines() if gi.exists() else []
+    if ".forge/arbol.md" not in lineas:
+        gi.write_text("\n".join(lineas + [".forge/arbol.md"]) + "\n", encoding="utf-8")
+    return len(out)
 
 
 # ---------------------------------------------------------------- comandos
@@ -681,6 +825,12 @@ def cmd_adopt(a):
     print(f"Forge añadido a {destino} como proyecto de tipo {a.tipo}.")
 
 
+def cmd_arbol(a):
+    raiz, _ = require_project()
+    n = generar_arbol(raiz)
+    print(f"Árbol actualizado: .forge/arbol.md ({n} líneas)")
+
+
 def cmd_sync(a):
     if a.herramienta != "claude":
         err(f"todavía no hay adaptador para '{a.herramienta}'. Ver docs/modelos.md")
@@ -710,7 +860,7 @@ def cmd_run(a, extra):
     if raiz:
         if not a.sin_sync:
             sync(raiz, silencioso=True)
-        _, exp_proceso = construir_mcp(proyecto)
+        _, exp_proceso, _ = construir_mcp(proyecto)
         if exp_proceso:
             b = Boveda(prof)
             cat = b.catalogo()
@@ -1257,6 +1407,8 @@ def main():
     s.add_argument("--si", action="store_true", help="no pedir confirmación")
     s.add_argument("--perfil")
 
+    sub.add_parser("arbol", help="regenerar .forge/arbol.md (árbol de archivos para buscar barato)")
+
     sub.add_parser("doctor", help="comprobar que todo está en orden")
 
     argv = sys.argv[1:]
@@ -1271,7 +1423,7 @@ def main():
 
     {
         "init": cmd_init, "tipos": cmd_tipos, "new": cmd_new, "adopt": cmd_adopt,
-        "sync": cmd_sync, "exec": cmd_exec, "model": cmd_model, "agent": cmd_agent,
+        "sync": cmd_sync, "arbol": cmd_arbol, "exec": cmd_exec, "model": cmd_model, "agent": cmd_agent,
         "secrets": cmd_secrets, "doctor": cmd_doctor, "perfil": cmd_perfil, "pref": cmd_pref,
     }.get(a.comando, lambda x: cmd_run(x, extra))(a)
 

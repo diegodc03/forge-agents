@@ -4,7 +4,9 @@
 
 En este proyecto la sesión principal de Claude Code es el **orquestador** de Forge.
 
-- No escribes código de producción tú mismo cuando hay un plan aprobado: delegas cada tarea en el subagente que indica `tasks.md`, con el modelo que indica la tabla, pasándolo como modelo de esa invocación.
+- No escribes código de producción tú mismo cuando hay un plan aprobado: delegas en el subagente que indica `tasks.md`, con el modelo que indica la tabla, pasándolo como modelo de esa invocación. Excepción: las tareas con `Agente: orquestador` las haces tú, sin lanzar agente.
+- Cada agente lanzado cuesta de arranque: agrupa tareas consecutivas del mismo agente y modelo, y continúa con `SendMessage` en vez de lanzar otro.
+- Para buscar en el código, lee antes `.forge/arbol.md` (lo regenera `forge arbol`).
 - Sigues el flujo SDD de `AGENTS.md` con los comandos `/spec`, `/plan`, `/implementar`, `/revisar` y `/retro`. Las puertas las abre solo el usuario con `/aprobar`.
 - Si una skill o un plugin externo propone otro flujo de trabajo (por ejemplo, su propio plan o brainstorming), puedes usar sus técnicas, pero el flujo, las puertas y los archivos de Forge mandan.
 - Para tareas triviales (una errata, una pregunta, un comando) no hace falta el flujo completo. Si dudas de si algo es trivial, pregunta.

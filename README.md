@@ -84,6 +84,7 @@ Decide cuándo pasan `test-engineer` y `reviewer`.
 
 - `forge run` actualiza agentes, skills, hooks, guías, ajustes y MCP. **No reescribe `AGENTS.md` ni `CLAUDE.md`** de un proyecto ya creado.
 - En un proyecto antiguo, cambia a mano en su `AGENTS.md` la línea de `/implementar` por: "`test-engineer` y `reviewer` pasan según `verificacion` (por defecto una vez al final; el riesgo alto se revisa en el momento)". Compara el resto con `forge/core/AGENTS.md` y `forge/core/CLAUDE.md`.
+- Tras actualizar Forge, ejecuta `forge sync` en cada proyecto (o `forge run`) para recibir los agentes con `tools:` y `.forge/arbol.md`. En un proyecto antiguo, copia a mano a su `AGENTS.md` y `CLAUDE.md` las líneas nuevas sobre el árbol, la agrupación de tareas y `Agente: orquestador`.
 - Las skills de diseño y animación viven en `~/.claude/skills`, fuera de este repo: en otro ordenador hay que instalarlas.
 - La clave age y los secretos no viajan con `git`.
 
@@ -93,9 +94,9 @@ Decide cuándo pasan `test-engineer` y `reviewer`.
 
 Playwright es un servidor MCP que Forge configura (`forge/core/mcp.toml`: `npx @playwright/mcp@latest`, sin secretos). No hay código propio de Playwright en Forge.
 
-- **Dónde está:** las plantillas `desarrollo` y `diseno` lo listan en `[mcp] servidores`; `forge sync` lo escribe en `.mcp.json` y `forge doctor` comprueba que exista `npx`. `servidor`, `hardware` y `documentacion` no lo llevan.
-- **Quién lo usa:** `frontend-dev` abre la pantalla y comprueba que se ve como se espera. La plantilla de diseño exige revisar con Playwright toda pantalla programada, contra `design/DESIGN.md`, los tokens y los estados de la spec (vacío, carga, error, éxito y texto largo).
-- **Qué no hace todavía:** `test-engineer` no genera tests E2E con `@playwright/test`; la comprobación es visual y la hace el agente, no es una batería repetible. `@latest` no fija la versión.
+- **Dónde está:** las plantillas `desarrollo` y `diseno` lo listan en `[mcp] servidores`. `forge sync` lo escribe en `.mcp.json`, y `frontend-dev` y `test-engineer` lo usan porque su `tools:` incluye `mcp__playwright__*` (los demás agentes no lo ven). `forge doctor` comprueba que exista `npx`. `servidor`, `hardware` y `documentacion` no lo llevan.
+- **Quién lo usa:** `frontend-dev` y `test-engineer` pueden usarlo; `frontend-dev` abre la pantalla y comprueba que se ve como se espera. La plantilla de diseño exige revisar con Playwright toda pantalla programada, contra `design/DESIGN.md`, los tokens y los estados de la spec (vacío, carga, error, éxito y texto largo).
+- **Qué no hace todavía:** `test-engineer` tiene Playwright pero no genera tests E2E con `@playwright/test`; la comprobación es visual y la hace el agente, no es una batería repetible. `@latest` no fija la versión.
 
 ### Cómo se gastan pocos tokens
 
@@ -106,6 +107,12 @@ Playwright es un servidor MCP que Forge configura (`forge/core/mcp.toml`: `npx @
 - **Context7 por CLI** en vez de MCP, para no cargar otro servidor en cada sesión.
 - **Sin interrupciones** tras aprobar el plan, plan proporcional al proyecto y `/rapido` para cambios pequeños sin spec ni plan.
 - **Memoria de agentes** limitada a errores repetidos y convenciones, en pocas líneas.
+- **Lanzar un agente cuesta de arranque**, aunque no haga nada, sobre todo por las herramientas que hereda. Medidas:
+  - Todos los agentes llevan `tools:` con lo justo (antes cinco heredaban todas las herramientas de todos los MCP). Los MCP de servicios van por patrón (`mcp__esp-idf__*`, `mcp__home-assistant__*`).
+  - `/implementar` agrupa en **una sola delegación** las tareas seguidas del mismo agente y modelo (riesgo bajo o medio; las de riesgo alto van solas) y continúa con `SendMessage` en vez de lanzar otro agente.
+  - Las tareas mecánicas de un archivo llevan `Agente: orquestador`: las hace la sesión principal sin lanzar nada.
+  - Playwright solo lo ven los agentes que lo necesitan (`mcp__playwright__*` en su `tools:`).
+- **Árbol de archivos (`forge arbol`):** genera `.forge/arbol.md` con cada carpeta, sus archivos, líneas y símbolos (clases y funciones). Se regenera con `forge sync`, `forge run` y tras cada commit de `/implementar`; no se versiona. Agentes y orquestador lo leen antes de Grep o Glob, y para una funcionalidad nueva buscan en él la carpeta con archivos parecidos.
 
 ### Mejoras pendientes (no aplicadas)
 
@@ -114,6 +121,10 @@ Playwright es un servidor MCP que Forge configura (`forge/core/mcp.toml`: `npx @
 3. Que `test-engineer` genere tests `@playwright/test` ejecutables por comando: se ejecutan fuera del modelo y solo se lee la salida.
 
 ## Novedades
+
+### 2026-12-13
+- **Menos coste por agente:** `tools:` en todos los agentes, Playwright solo visible para `frontend-dev` y `test-engineer`, tareas agrupadas por agente, `SendMessage` en vez de relanzar y tareas mecánicas hechas por el orquestador.
+- **`forge arbol`:** árbol de archivos con líneas y símbolos en `.forge/arbol.md`, para buscar con pocos tokens.
 
 ### 2026-12-07
 - **`/rapido`:** cambios de una sola tarea sin spec ni plan. Antes de tocar nada dice si cabe; si no, enumera las tareas y propone `/spec`.
